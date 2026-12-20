@@ -7,7 +7,10 @@
 !examples/*.ipynb
 !examples/*.py
 !*.png
-!README.rst
+!README.md
+!docs/
+!docs/logo/
+!docs/logo/*.svg
 !LICENSE
 !.github/
 !.github/*
