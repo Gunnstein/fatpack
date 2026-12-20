@@ -251,9 +251,12 @@ def concatenate_reversals(reversals1, reversals2):
     elif (t1 > 0) and (t2 >= 0):
         result = (R1[:-1], R2[1:])
     elif (t1 < 0) and (t2 >= 0):
-        result = (R1, R2[1:])
-    elif (t1 < 0) and (t2 < 0):
+        # Join continues in the direction of the end of R1: R1[-1] is not
+        # a reversal.
         result = (R1[:-1], R2)
+    elif (t1 < 0) and (t2 < 0):
+        # Join turns: R2[0] is not a reversal.
+        result = (R1, R2[1:])
     else:
         raise ValueError(
             "Input must be reversals, end/start value of reversals1/reversals2 repeated.")

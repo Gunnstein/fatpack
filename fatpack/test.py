@@ -96,6 +96,50 @@ class TestConcatenateResidue(BaseArrayTestCase, unittest.TestCase):
         with self.assertRaises(ValueError):
             concatenate_reversals(residue, residue)
 
+    def test_end_down_join_down_start_up(self):
+        # R1[-1] is mid-ramp and must be dropped, keeping the minimum -1.
+        result = concatenate_reversals(np.array([0., 5., 1.]),
+                                       np.array([-1., 4., 0.]))
+        np.testing.assert_array_equal(result, [0., 5., -1., 4., 0.])
+
+    def test_end_down_join_up_start_up(self):
+        # R2[0] is mid-ramp and must be dropped, keeping the minimum 1.
+        result = concatenate_reversals(np.array([0., 5., 1.]),
+                                       np.array([2., 4., 0.]))
+        np.testing.assert_array_equal(result, [0., 5., 1., 4., 0.])
+
+    def test_end_up_join_up_start_down(self):
+        result = concatenate_reversals(np.array([0., -5., -1.]),
+                                       np.array([1., -4., 0.]))
+        np.testing.assert_array_equal(result, [0., -5., 1., -4., 0.])
+
+    def test_end_up_join_down_start_down(self):
+        result = concatenate_reversals(np.array([0., -5., -1.]),
+                                       np.array([-2., -4., 0.]))
+        np.testing.assert_array_equal(result, [0., -5., -1., -4., 0.])
+
+    def test_matches_turning_points_of_concatenation(self):
+        def turning_points(v):
+            d = np.diff(v)
+            return v[np.r_[True, d[1:] * d[:-1] < 0, True]]
+
+        rng = np.random.default_rng(33)
+        for _ in range(500):
+            r1 = turning_points(rng.normal(size=rng.integers(4, 30)))
+            r2 = turning_points(rng.normal(size=rng.integers(4, 30)))
+            np.testing.assert_array_equal(
+                concatenate_reversals(r1, r2),
+                turning_points(np.concatenate([r1, r2])))
+
+
+class TestFindRainflowRangesClosesResidue(unittest.TestCase):
+    def test_largest_range_is_global_range(self):
+        # A random block whose residue junction joins the global extremes;
+        # the largest rainflow range must be the global range.
+        y = np.random.default_rng(45).normal(-1.0, 2.5, size=100)
+        ranges = find_rainflow_ranges(y, k=1024)
+        self.assertAlmostEqual(ranges.max(), y.max() - y.min())
+
 
 class TestFindRainflowCycles(unittest.TestCase):
     def setUp(self):
