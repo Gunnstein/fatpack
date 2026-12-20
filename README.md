@@ -1,0 +1,102 @@
+<a href="https://github.com/gunnstein/fatpack/"><img src="https://raw.githubusercontent.com/gunnstein/fatpack/master/docs/logo/fatpack_logo.svg" width="320" alt="fatpack"></a>
+
+# fatpack
+
+[![PyPI](https://img.shields.io/pypi/v/fatpack.svg)](https://pypi.org/project/fatpack/)
+[![conda-forge](https://img.shields.io/conda/vn/conda-forge/fatpack.svg)](https://anaconda.org/conda-forge/fatpack)
+[![DOI](https://zenodo.org/badge/113768119.svg)](https://zenodo.org/badge/latestdoi/113768119)
+
+Python package for fatigue analysis of data series. The package
+requires Python 3.8 or later and `numpy`.
+
+## Features
+
+- Rainflow cycle counting: reversals, cycles, residue handling, ranges
+  and means (`find_rainflow_ranges`, `find_rainflow_cycles`, ...).
+- Rainflow matrices and range counts (`find_rainflow_matrix`,
+  `find_range_count`).
+- Racetrack filtering of small cycles (`find_reversals_racetrack_filtered`).
+- Linear, bilinear and trilinear endurance (S-N) curves, with Miner's
+  damage summation (`LinearEnduranceCurve`, `BiLinearEnduranceCurve`,
+  `TriLinearEnduranceCurve`).
+- Mean stress correction (Walker, Smith-Watson-Topper, Morrow, Goodman)
+  and reduction of compressive stress ranges.
+
+To derive endurance (S-N) curves from fatigue test data, see the companion
+package [fatfit](https://github.com/gunnstein/fatfit), which returns fitted
+curves as fatpack endurance curve objects.
+
+## Installation
+
+Install from the Python Package Index,
+
+```
+pip install fatpack
+```
+
+from conda-forge,
+
+```
+conda install --channel=conda-forge fatpack
+```
+
+or the latest development version from GitHub:
+
+```
+pip install git+https://github.com/gunnstein/fatpack.git
+```
+
+## Usage
+
+The package provides functionality for rainflow cycle counting, defining
+endurance curves, mean and compressive stress range correction
+and racetrack filtering. The code example below shows how fatigue damage
+can be calculated:
+
+```python
+import numpy as np
+import fatpack
+
+
+# Assume that `y` is the data series, we generate one here
+y = np.random.normal(0., 30., size=10000)
+
+# Extract the stress ranges by rainflow counting
+S = fatpack.find_rainflow_ranges(y)
+
+# Determine the fatigue damage, using a trilinear fatigue curve
+# with detail category Sc, Miner's linear damage summation rule.
+Sc = 90.0
+curve = fatpack.TriLinearEnduranceCurve(Sc)
+fatigue_damage = curve.find_miner_sum(S)
+```
+
+An example is included ([example.py](https://github.com/gunnstein/fatpack/blob/master/example.py)) which extracts rainflow cycles,
+generates the rainflow matrix and compares the stress range spectrum
+with an endurance curve, see the figure below. The example is a good place to start to get
+into the use of the package. It needs `matplotlib` for the plots.
+
+[![Rainflow example](https://raw.githubusercontent.com/gunnstein/fatpack/master/example.png)](https://github.com/gunnstein/fatpack/)
+
+Additional examples are found in the [examples folder](https://github.com/gunnstein/fatpack/tree/master/examples): Jupyter notebooks on rainflow matrices, DNV RP-C203 endurance curves and racetrack filtering.
+
+## Support
+
+Please [open an issue](https://github.com/gunnstein/fatpack/issues/new)
+for support.
+
+## Contributing
+
+Please contribute using [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow).
+Create a branch, add commits, and
+[open a pull request](https://github.com/gunnstein/fatpack/compare/).
+
+Run the tests from the repository root with
+
+```
+python -m unittest discover
+```
+
+## License
+
+fatpack is released under the [ISC license](LICENSE).
