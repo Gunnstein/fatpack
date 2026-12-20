@@ -1,8 +1,7 @@
 # -*- coding: utf-8 -*-
-from __future__ import (division, print_function, absolute_import,
-                        unicode_literals)
 import numpy as np
 import unittest
+import unittest.mock
 from .rainflow import (get_load_classes, get_load_class_boundaries,
                        find_reversals_strict, find_rainflow_ranges_strict,
                        )
@@ -293,7 +292,7 @@ class TestBiLinearEnduranceCurve(TestLinearEnduranceCurve):
 
 class TestTriLinearEnduranceCurve(TestBiLinearEnduranceCurve):
     def setUp(self):
-        super(TestTriLinearEnduranceCurve, self).setUp()
+        super().setUp()
         self.crv = TriLinearEnduranceCurve(self.Sc_true)
         self.crv.m1 = self.m1_true
         self.crv.Nc = self.Nc_true
@@ -318,6 +317,81 @@ class TestTriLinearEnduranceCurve(TestBiLinearEnduranceCurve):
         self.assertEqual(self.Nl_true, self.crv.Nl)
 
 
+class TestLinearEnduranceCurveKwargs(TestLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = LinearEnduranceCurve(
+            self.Sc_true, m=self.m_true, Nc=self.Nc_true)
+
+
+class TestBiLinearEnduranceCurveKwargs(TestBiLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = BiLinearEnduranceCurve(
+            self.Sc_true, m1=self.m1_true, m2=self.m2_true,
+            Nc=self.Nc_true, Nd=self.Nd_true)
+
+
+class TestTriLinearEnduranceCurveKwargs(TestTriLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = TriLinearEnduranceCurve(
+            self.Sc_true, m1=self.m1_true, m2=self.m2_true,
+            Nc=self.Nc_true, Nd=self.Nd_true, Nl=self.Nl_true)
+
+
+class TestEnduranceCurveParameters(unittest.TestCase):
+    def test_abstract_curve_cannot_be_instantiated(self):
+        from .endurance import AbstractEnduranceCurve
+        with self.assertRaises(TypeError):
+            AbstractEnduranceCurve(90.)
+
+    def test_defaults_are_class_attributes(self):
+        crv = TriLinearEnduranceCurve(90.)
+        for name in ("m1", "m2", "Nc", "Nd", "Nl"):
+            self.assertEqual(getattr(TriLinearEnduranceCurve, name),
+                             getattr(crv, name))
+            self.assertNotIn(name, vars(crv))
+
+    def test_kwarg_is_stored_on_instance_only(self):
+        crv = LinearEnduranceCurve(90., m=3.)
+        self.assertEqual(3., crv.m)
+        self.assertEqual(5., LinearEnduranceCurve.m)
+        self.assertEqual(5., LinearEnduranceCurve(90.).m)
+
+    def test_class_attribute_change_applies_without_kwarg(self):
+        crv_before = LinearEnduranceCurve(90.)
+        with unittest.mock.patch.object(LinearEnduranceCurve, "m", 3.):
+            crv_after = LinearEnduranceCurve(90.)
+            self.assertEqual(3., crv_before.m)
+            self.assertEqual(3., crv_after.m)
+            self.assertEqual(4., LinearEnduranceCurve(90., m=4.).m)
+
+    def test_instance_attribute_change_after_creation(self):
+        crv = BiLinearEnduranceCurve(90., m1=4.)
+        crv.m1 = 3.5
+        self.assertEqual(3.5, crv.m1)
+        self.assertEqual(3.5, crv.curve1.m)
+
+    def test_subcurves_use_parent_parameters(self):
+        crv = TriLinearEnduranceCurve(
+            90., m1=4., m2=6., Nc=1.0e6, Nd=1.0e7, Nl=2.0e8)
+        self.assertEqual((crv.Sc, 4., 1.0e6),
+                         (crv.curve1.Sc, crv.curve1.m, crv.curve1.Nc))
+        self.assertEqual((crv.Sd, 6., 1.0e7),
+                         (crv.curve2.Sc, crv.curve2.m, crv.curve2.Nc))
+
+    def test_parameters_are_keyword_only(self):
+        with self.assertRaises(TypeError):
+            LinearEnduranceCurve(90., 3.)
+
+    def test_unknown_parameter_raises(self):
+        with self.assertRaises(TypeError):
+            LinearEnduranceCurve(90., m1=3.)
+        with self.assertRaises(TypeError):
+            BiLinearEnduranceCurve(90., Nl=1.0e8)
+
+
 class TestRaceTrackFilter(BaseArrayTestCase, unittest.TestCase):
     def setUp(self):
         self.result_true = np.array(
@@ -327,7 +401,7 @@ class TestRaceTrackFilter(BaseArrayTestCase, unittest.TestCase):
         self.result, _ = find_reversals_racetrack_filtered(y, 2, k=64)
 
 
-class StressCorrectorTestCaseMixin(object):
+class StressCorrectorTestCaseMixin:
     @property
     def S(self):
         return np.array([10., 30., 24., 90.])
@@ -385,7 +459,7 @@ class TestMorrowMeanStressCorrector(TestWalkerMeanStressCorrector):
 
 class TestGoodmanMeanStressCorrector(TestMorrowMeanStressCorrector):
     def setUp(self):
-        super(TestGoodmanMeanStressCorrector, self).setUp()
+        super().setUp()
         self.St_est_func = [
             find_goodman_equivalent_stress(self.S, self.Sm, su)
             for su in self.s
