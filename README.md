@@ -2,10 +2,25 @@
 
 # fatpack
 
+[![PyPI](https://img.shields.io/pypi/v/fatpack.svg)](https://pypi.org/project/fatpack/)
+[![conda-forge](https://img.shields.io/conda/vn/conda-forge/fatpack.svg)](https://anaconda.org/conda-forge/fatpack)
 [![DOI](https://zenodo.org/badge/113768119.svg)](https://zenodo.org/badge/latestdoi/113768119)
 
 Python package for fatigue analysis of data series. The package
-requires `numpy`.
+requires Python 3.8 or later and `numpy`.
+
+## Features
+
+- Rainflow cycle counting: reversals, cycles, residue handling, ranges
+  and means (`find_rainflow_ranges`, `find_rainflow_cycles`, ...).
+- Rainflow matrices and range counts (`find_rainflow_matrix`,
+  `find_range_count`).
+- Racetrack filtering of small cycles (`find_reversals_racetrack_filtered`).
+- Linear, bilinear and trilinear endurance (S-N) curves, with Miner's
+  damage summation (`LinearEnduranceCurve`, `BiLinearEnduranceCurve`,
+  `TriLinearEnduranceCurve`).
+- Mean stress correction (Walker, Smith-Watson-Topper, Morrow, Goodman)
+  and reduction of compressive stress ranges.
 
 To derive endurance (S-N) curves from fatigue test data, see the companion
 package [fatfit](https://github.com/gunnstein/fatfit), which returns fitted
@@ -13,22 +28,22 @@ curves as fatpack endurance curve objects.
 
 ## Installation
 
-Either install from the github repository (latest version),
-
-```
-pip install git+https://github.com/gunnstein/fatpack.git
-```
-
-install from the python package index
+Install from the Python Package Index,
 
 ```
 pip install fatpack
 ```
 
-or from the conda-forge:
+from conda-forge,
 
 ```
 conda install --channel=conda-forge fatpack
+```
+
+or the latest development version from GitHub:
+
+```
+pip install git+https://github.com/gunnstein/fatpack.git
 ```
 
 ## Usage
@@ -56,22 +71,32 @@ curve = fatpack.TriLinearEnduranceCurve(Sc)
 fatigue_damage = curve.find_miner_sum(S)
 ```
 
-An example is included ([example.py](https://github.com/Gunnstein/fatpack/blob/master/example.py)) which extracts rainflow cycles,
+An example is included ([example.py](https://github.com/gunnstein/fatpack/blob/master/example.py)) which extracts rainflow cycles,
 generates the rainflow matrix and rainflow stress spectrum, see the
 figure presented below. The example is a good place to start to get
-into the use of the package.
+into the use of the package. It needs `matplotlib` for the plots.
 
 [![Rainflow example](https://raw.githubusercontent.com/gunnstein/fatpack/master/example.png)](https://github.com/gunnstein/fatpack/)
 
-Additional examples are found in the [examples folder](https://github.com/Gunnstein/fatpack/tree/master/examples).
+Additional examples are found in the [examples folder](https://github.com/gunnstein/fatpack/tree/master/examples): Jupyter notebooks on rainflow matrices, DNV RP-C203 endurance curves and racetrack filtering.
 
 ## Support
 
-Please [open an issue](https://github.com/Gunnstein/fatpack/issues/new)
+Please [open an issue](https://github.com/gunnstein/fatpack/issues/new)
 for support.
 
 ## Contributing
 
-Please contribute using [Github Flow](https://guides.github.com/introduction/flow/).
+Please contribute using [GitHub flow](https://docs.github.com/en/get-started/using-github/github-flow).
 Create a branch, add commits, and
-[open a pull request](https://github.com/Gunnstein/fatpack/compare/).
+[open a pull request](https://github.com/gunnstein/fatpack/compare/).
+
+Run the tests from the repository root with
+
+```
+python -m unittest discover
+```
+
+## License
+
+fatpack is released under the [ISC license](LICENSE).
