@@ -14,8 +14,11 @@ classifiers = [
     "License :: OSI Approved :: ISC License (ISCL)",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
     "Topic :: Scientific/Engineering",
 ]
+requires-python = ">=3.8"
 dependencies = [
     "numpy",
 ]
@@ -33,7 +36,7 @@ version = {attr = "fatpack.__version__"}
 [tool.tox]
 legacy_tox_ini = """
     [tox]
-    env_list = python27, py3
+    env_list = py3
 
     [testenv]
     commands = python -m unittest discover

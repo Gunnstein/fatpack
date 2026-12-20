@@ -13,8 +13,6 @@ analysis. The implementation is based on the following resources:
     `CEN/TC250, Eurocode 3: Design of Steel Structures. Part 1-9:
     Fatigue. EN 1993-1-9. (2005)`
 """
-from __future__ import (division, print_function, absolute_import,
-                        unicode_literals)
 import abc
 import numpy as np
 
