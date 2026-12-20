@@ -72,8 +72,8 @@ fatigue_damage = curve.find_miner_sum(S)
 ```
 
 An example is included ([example.py](https://github.com/gunnstein/fatpack/blob/master/example.py)) which extracts rainflow cycles,
-generates the rainflow matrix and rainflow stress spectrum, see the
-figure presented below. The example is a good place to start to get
+generates the rainflow matrix and compares the stress range spectrum
+with an endurance curve, see the figure below. The example is a good place to start to get
 into the use of the package. It needs `matplotlib` for the plots.
 
 [![Rainflow example](https://raw.githubusercontent.com/gunnstein/fatpack/master/example.png)](https://github.com/gunnstein/fatpack/)
