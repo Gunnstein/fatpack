@@ -1,17 +1,17 @@
 [build-system]
-requires = ["setuptools"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "fatpack"
 description = "Fatigue analysis in python"
 readme = "README.md"
-license = {file = "LICENSE"}
+license = "ISC"
+license-files = ["LICENSE"]
 authors = [
     {name = "Gunnstein T. Frøseth", email = "gunnstein@mailbox.org"},
 ]
 classifiers = [
-    "License :: OSI Approved :: ISC License (ISCL)",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
