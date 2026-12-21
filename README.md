@@ -4,7 +4,7 @@
 
 [![PyPI](https://img.shields.io/pypi/v/fatpack.svg)](https://pypi.org/project/fatpack/)
 [![conda-forge](https://img.shields.io/conda/vn/conda-forge/fatpack.svg)](https://anaconda.org/conda-forge/fatpack)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.7246501.svg)](https://doi.org/10.5281/zenodo.7246501)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.7246500.svg)](https://doi.org/10.5281/zenodo.7246500)
 
 Python package for fatigue analysis of data series. The package
 requires Python 3.8 or later and `numpy`.
