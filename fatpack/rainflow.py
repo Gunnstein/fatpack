@@ -541,7 +541,8 @@ def find_rainflow_matrix(data_array, rowbins, colbins, counts=None,
         return mat
 
 
-def find_rainflow_ranges(y, k=64, return_means=False):
+def find_rainflow_ranges(y, k=64, return_means=False, sort_by="closing",
+                         return_index=False):
     """Returns the ranges of the complete series (incl. residue)
 
     Returns the ranges by first determining the reversals of the dataseries
@@ -559,6 +560,13 @@ def find_rainflow_ranges(y, k=64, return_means=False):
         into.
     return_means : bool
         Return mean for each rainflow range.
+    sort_by : str
+        The order of the ranges,
+        - "closing" keeps the order in which the cycles close.
+        - "peak" sorts by the index of the peak of each cycle.
+        - "valley" sorts by the index of the valley of each cycle.
+    return_index : bool
+        Return the indices in `y` of each cycle.
 
     Returns
     -------
@@ -566,11 +574,20 @@ def find_rainflow_ranges(y, k=64, return_means=False):
         The ranges identified by the rainflow algorithm in the dataseries.
     means : 1darray, optional
         The mean values for each range.
+    indices : 2darray, optional
+        A (Nx2)-array of integers with the indices in `y` of the
+        starting / destination point of each cycle.
 
     Raises
     ------
     ValueError
-        If no rainflow cycles are found in the sequence.
+        If `sort_by` is not a valid option, or if no rainflow cycles are found
+        in the sequence.
+
+    See Also
+    --------
+    find_modified_rainflow_cycles: The starting / destination points of the
+        same cycles, with notes on the order and the indices.
 
     Example
     -------
@@ -587,16 +604,24 @@ def find_rainflow_ranges(y, k=64, return_means=False):
 
     >>> S, Sm = fatpack.find_rainflow_ranges(y, return_means=True)
 
+    Retardation models for fatigue crack growth need the ranges in time order,
+    which are obtained by
+
+    >>> S, Sm = fatpack.find_rainflow_ranges(
+    ...     y, return_means=True, sort_by="peak")
+
     """
 
-    reversals, _ = find_reversals(y, k)
-    cycles, _ = _find_rainflow_cycles_repeating(reversals)
+    cycles, indices = find_modified_rainflow_cycles(
+        y, k=k, sort_by=sort_by, return_index=True)
     ranges = np.abs(cycles[:, 1] - cycles[:, 0])
+    result = (ranges,)
     if return_means:
         means = 0.5 * (cycles[:, 0] + cycles[:, 1])
-        return ranges, means
-    else:
-        return ranges
+        result += (means,)
+    if return_index:
+        result += (indices,)
+    return result if len(result) > 1 else ranges
 
 
 def find_rainflow_ranges_strict(y, k=64, return_means=False):

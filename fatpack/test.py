@@ -355,6 +355,51 @@ class TestFindRainflowCyclesReturnIndex(unittest.TestCase):
         np.testing.assert_array_equal(rix, [0, 1])
 
 
+class TestFindRainflowRangesSortBy(unittest.TestCase):
+    def setUp(self):
+        self.y = np.array([10., 100., -50., 200., 10., 100., 10.])
+        self.k = 2**16
+
+    def check(self, ranges_true, means_true, indices_true, **kwargs):
+        ranges, means, indices = find_rainflow_ranges(
+            self.y, k=self.k, return_means=True, return_index=True, **kwargs)
+        atol = np.ptp(self.y)/self.k
+        np.testing.assert_allclose(ranges, ranges_true, atol=atol)
+        np.testing.assert_allclose(means, means_true, atol=atol)
+        np.testing.assert_array_equal(indices, indices_true)
+
+    def test_closing_is_default(self):
+        expected = [90, 90, 250], [55, 55, 75], [[4, 5], [6, 1], [3, 2]]
+        self.check(*expected)
+        self.check(*expected, sort_by="closing")
+
+    def test_peak(self):
+        self.check([90, 250, 90], [55, 75, 55], [[6, 1], [3, 2], [4, 5]],
+                   sort_by="peak")
+
+    def test_valley(self):
+        self.check([250, 90, 90], [75, 55, 55], [[3, 2], [4, 5], [6, 1]],
+                   sort_by="valley")
+
+    def test_return_options(self):
+        y = np.random.default_rng(4).normal(size=500)
+        ranges, means, indices = find_rainflow_ranges(
+            y, return_means=True, sort_by="peak", return_index=True)
+        only_ranges = find_rainflow_ranges(y, sort_by="peak")
+        self.assertIsInstance(only_ranges, np.ndarray)
+        np.testing.assert_array_equal(only_ranges, ranges)
+        for kwargs, second in ((dict(return_means=True), means),
+                               (dict(return_index=True), indices)):
+            result = find_rainflow_ranges(y, sort_by="peak", **kwargs)
+            self.assertEqual(len(result), 2)
+            np.testing.assert_array_equal(result[0], ranges)
+            np.testing.assert_array_equal(result[1], second)
+
+    def test_invalid_sort_by(self):
+        with self.assertRaises(ValueError):
+            find_rainflow_ranges(self.y, sort_by="range")
+
+
 class CyclesTestCaseMixin:
     """Compare cycles and indices with expected results.
 

@@ -86,7 +86,7 @@ Additional examples are found in the [examples folder](https://github.com/gunnst
 
 | Function | Pairing | Order of the cycles | Use for |
 | --- | --- | --- | --- |
-| `find_rainflow_ranges` | Rainflow | As they close, the largest come last | Miner's damage sum and crack growth without load interaction, where the order does not matter |
+| `find_rainflow_ranges` | Rainflow | As they close by default, the largest come last | Miner's damage sum and crack growth without load interaction, where the order does not matter |
 | `find_modified_rainflow_cycles` | Rainflow, the same cycles | By the index of the peak or valley | Retardation models (e.g. Wheeler, Willenborg, Huang-Moan), which need the cycles in the order they occur |
 | `find_peak_valley_cycles` | Each peak with the neighbouring valley in time | By time | Models which need each peak with the valley that follows (or precedes) it |
 
@@ -94,6 +94,9 @@ Peak-valley counting is not a rainflow count. A small cycle within a large
 range splits the large range in two, so large ranges are underestimated unless
 small cycles are filtered out first with the argument `h`. The ranges and means
 of the peak-valley cycles are given by `find_peak_valley_ranges`.
+
+The ranges and means of the rainflow cycles in time order are given by
+`find_rainflow_ranges` with `sort_by="peak"` or `sort_by="valley"`.
 
 The rainflow functions take the data series as repeating, while
 `find_peak_valley_cycles` does not.
