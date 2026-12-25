@@ -12,6 +12,7 @@ authors = [
     {name = "Gunnstein T. Frøseth", email = "gunnstein@mailbox.org"},
 ]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
