@@ -8,6 +8,7 @@
 !examples/*.py
 !*.png
 !README.md
+!CHANGELOG.md
 !docs/
 !docs/logo/
 !docs/logo/*.svg

@@ -2,6 +2,7 @@
 import numpy as np
 import unittest
 import unittest.mock
+import warnings
 from .rainflow import (get_load_classes, get_load_class_boundaries,
                        find_reversals_strict, find_rainflow_ranges_strict,
                        )
@@ -452,6 +453,21 @@ class TestTriLinearEnduranceCurveKwargs(TestTriLinearEnduranceCurve):
             Nc=self.Nc_true, Nd=self.Nd_true, Nl=self.Nl_true)
 
 
+class TestEnduranceCurveZeroStressRange(unittest.TestCase):
+    def test_zero_range_gives_no_damage_and_no_warning(self):
+        for cls in (LinearEnduranceCurve, BiLinearEnduranceCurve,
+                    TriLinearEnduranceCurve):
+            with self.subTest(cls=cls.__name__):
+                crv = cls(90.)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    self.assertEqual(np.inf, crv.get_endurance(0.))
+                    self.assertEqual(np.inf, crv.get_endurance(0))
+                    self.assertEqual(
+                        crv.find_miner_sum(np.array([100.])),
+                        crv.find_miner_sum(np.array([0., 100.])))
+
+
 class TestEnduranceCurveParameters(unittest.TestCase):
     def test_abstract_curve_cannot_be_instantiated(self):
         from .endurance import AbstractEnduranceCurve
@@ -610,6 +626,30 @@ class TestReducedCompressiveStressFullyCompressive(unittest.TestCase):
     def test_transformed_range_is_never_negative(self):
         St = find_reduced_compressive_stress(self.S, self.Sm, 0.)
         self.assertTrue(np.all(St >= 0.))
+
+
+class TestReducedCompressiveStressInputTypes(unittest.TestCase):
+    # Fully tensile, crossing zero (two cycles) and fully compressive
+    S = [50, 50, 25, 25]
+    Sm = [30, 12, 0, -50]
+    St_true = [50., 44.8, 20., 15.]
+
+    def test_integer_input_is_not_truncated(self):
+        S, Sm = np.array(self.S), np.array(self.Sm)
+        St = find_reduced_compressive_stress(S, Sm, 0.6)
+        np.testing.assert_allclose(St, self.St_true)
+
+    def test_scalar_input(self):
+        for S, Sm, St_true in zip(self.S, self.Sm, self.St_true):
+            St = find_reduced_compressive_stress(S, Sm, 0.6)
+            self.assertIsInstance(St, float)
+            self.assertAlmostEqual(St_true, St)
+
+    def test_input_is_not_modified(self):
+        S, Sm = np.array([100.]), np.array([-60.])
+        find_reduced_compressive_stress(S, Sm, 0.6)
+        np.testing.assert_array_equal(S, [100.])
+        np.testing.assert_array_equal(Sm, [-60.])
 
 
 if __name__ == "__main__":
