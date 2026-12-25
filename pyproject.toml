@@ -12,13 +12,14 @@ authors = [
     {name = "Gunnstein T. Frøseth", email = "gunnstein@mailbox.org"},
 ]
 classifiers = [
+    "Development Status :: 5 - Production/Stable",
     "Operating System :: OS Independent",
     "Programming Language :: Python",
     "Programming Language :: Python :: 3",
     "Programming Language :: Python :: 3 :: Only",
     "Topic :: Scientific/Engineering",
 ]
-requires-python = ">=3.8"
+requires-python = ">=3.11"
 dependencies = [
     "numpy",
 ]
