@@ -12,6 +12,7 @@
 !docs/logo/
 !docs/logo/*.svg
 !LICENSE
+!CITATION.cff
 !.github/
 !.github/*
 !.github/workflows/

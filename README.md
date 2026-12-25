@@ -97,6 +97,26 @@ Run the tests from the repository root with
 python -m unittest discover
 ```
 
+## Citation
+
+If you use fatpack in your work, please cite it as:
+
+```bibtex
+@software{froseth_fatpack,
+  author    = {Fr{\o}seth, Gunnstein T.},
+  title     = {fatpack: Fatigue analysis in Python},
+  publisher = {Zenodo},
+  doi       = {10.5281/zenodo.7246500},
+  url       = {https://doi.org/10.5281/zenodo.7246500}
+}
+```
+
+This DOI covers all versions. To cite the exact version you used, take its
+DOI from the [Zenodo page](https://doi.org/10.5281/zenodo.7246500).
+
+fatpack also benefits from the work of its
+[contributors](https://github.com/gunnstein/fatpack/graphs/contributors).
+
 ## License
 
 fatpack is released under the [ISC license](LICENSE).
