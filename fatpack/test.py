@@ -595,5 +595,22 @@ class TestReducedCompressiveStressCorrector(TestWalkerMeanStressCorrector):
             ])
 
 
+class TestReducedCompressiveStressFullyCompressive(unittest.TestCase):
+    def setUp(self):
+        # Cycles from -110 to -10, from -100 to 0 and from -50 to 50
+        self.S = np.array([100., 100., 100.])
+        self.Sm = np.array([-60., -50., 0.])
+
+    def test_fully_compressive_range_is_reduced_by_alpha(self):
+        for alpha in [0., .3, .6, 1.0]:
+            St = find_reduced_compressive_stress(self.S, self.Sm, alpha)
+            St_true = np.array([alpha*100., alpha*100., 50. + alpha*50.])
+            np.testing.assert_allclose(St, St_true, atol=1e-12)
+
+    def test_transformed_range_is_never_negative(self):
+        St = find_reduced_compressive_stress(self.S, self.Sm, 0.)
+        self.assertTrue(np.all(St >= 0.))
+
+
 if __name__ == "__main__":
     unittest.main()
