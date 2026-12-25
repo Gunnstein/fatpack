@@ -323,6 +323,306 @@ class TestFindRainflowRangesNoCycles(unittest.TestCase):
         np.testing.assert_allclose(ranges, [4.])
 
 
+class TestFindRainflowCyclesReturnIndex(unittest.TestCase):
+    def assert_indices_give_cycles_and_residue(self, reversals):
+        cycles_true, residue_true = find_rainflow_cycles(reversals)
+        cycles, residue, cix, rix = find_rainflow_cycles(
+            reversals, return_index=True)
+        np.testing.assert_array_equal(cycles, cycles_true)
+        np.testing.assert_array_equal(residue, residue_true)
+        np.testing.assert_array_equal(reversals[cix], cycles)
+        np.testing.assert_array_equal(reversals[rix], residue)
+        # Every reversal is used exactly once
+        np.testing.assert_array_equal(
+            np.sort(np.append(cix.ravel(), rix)), np.arange(reversals.size))
+
+    def test_testdata(self):
+        self.assert_indices_give_cycles_and_residue(TESTDATA['reversals'])
+
+    def test_random(self):
+        rng = np.random.default_rng(1)
+        for _ in range(50):
+            reversals, _ = find_reversals(rng.normal(size=200))
+            self.assert_indices_give_cycles_and_residue(reversals)
+
+    def test_no_cycles(self):
+        cycles, residue, cix, rix = find_rainflow_cycles(
+            np.array([0., 1.]), return_index=True)
+        self.assertEqual(cycles.size, 0)
+        self.assertEqual(cix.shape, (0, 2))
+        self.assertEqual(cix.dtype, int)
+        np.testing.assert_array_equal(residue, [0., 1.])
+        np.testing.assert_array_equal(rix, [0, 1])
+
+
+class TestFindRainflowRangesSortBy(unittest.TestCase):
+    def setUp(self):
+        self.y = np.array([10., 100., -50., 200., 10., 100., 10.])
+        self.k = 2**16
+
+    def check(self, ranges_true, means_true, indices_true, **kwargs):
+        ranges, means, indices = find_rainflow_ranges(
+            self.y, k=self.k, return_means=True, return_index=True, **kwargs)
+        atol = np.ptp(self.y)/self.k
+        np.testing.assert_allclose(ranges, ranges_true, atol=atol)
+        np.testing.assert_allclose(means, means_true, atol=atol)
+        np.testing.assert_array_equal(indices, indices_true)
+
+    def test_closing_is_default(self):
+        expected = [90, 90, 250], [55, 55, 75], [[4, 5], [6, 1], [3, 2]]
+        self.check(*expected)
+        self.check(*expected, sort_by="closing")
+
+    def test_peak(self):
+        self.check([90, 250, 90], [55, 75, 55], [[6, 1], [3, 2], [4, 5]],
+                   sort_by="peak")
+
+    def test_valley(self):
+        self.check([250, 90, 90], [75, 55, 55], [[3, 2], [4, 5], [6, 1]],
+                   sort_by="valley")
+
+    def test_return_options(self):
+        y = np.random.default_rng(4).normal(size=500)
+        ranges, means, indices = find_rainflow_ranges(
+            y, return_means=True, sort_by="peak", return_index=True)
+        only_ranges = find_rainflow_ranges(y, sort_by="peak")
+        self.assertIsInstance(only_ranges, np.ndarray)
+        np.testing.assert_array_equal(only_ranges, ranges)
+        for kwargs, second in ((dict(return_means=True), means),
+                               (dict(return_index=True), indices)):
+            result = find_rainflow_ranges(y, sort_by="peak", **kwargs)
+            self.assertEqual(len(result), 2)
+            np.testing.assert_array_equal(result[0], ranges)
+            np.testing.assert_array_equal(result[1], second)
+
+    def test_invalid_sort_by(self):
+        with self.assertRaises(ValueError):
+            find_rainflow_ranges(self.y, sort_by="range")
+
+
+class CyclesTestCaseMixin:
+    """Compare cycles and indices with expected results.
+
+    The values are approximate because the reversals are placed in load
+    classes, the indices are exact.
+    """
+    k = 2**16
+
+    def check(self, func, y, cycles_true, indices_true, **kwargs):
+        y = np.array(y, dtype=float)
+        cycles, indices = func(y, k=self.k, return_index=True, **kwargs)
+        np.testing.assert_allclose(cycles, cycles_true, atol=np.ptp(y)/self.k)
+        np.testing.assert_array_equal(indices, indices_true)
+        self.assertTrue(np.issubdtype(indices.dtype, np.integer))
+        np.testing.assert_array_equal(func(y, k=self.k, **kwargs), cycles)
+
+
+def find_rainflow_cycles_from_ranges(y, k=64, return_index=False, **kwargs):
+    """Start and destination points from the output of `find_rainflow_ranges`"""
+    ranges, means, indices = find_rainflow_ranges(
+        y, k=k, return_means=True, return_index=True, **kwargs)
+    sign = np.sign(y[indices[:, 1]] - y[indices[:, 0]])
+    cycles = np.column_stack((means - sign*ranges/2, means + sign*ranges/2))
+    return (cycles, indices) if return_index else cycles
+
+
+class TestFindRainflowRangesTimeOrder(CyclesTestCaseMixin, unittest.TestCase):
+    def check_sorted(self, y, cycles, indices):
+        """`cycles` and `indices` are given in closing order"""
+        cycles, indices = np.array(cycles), np.array(indices)
+        rows = np.arange(len(cycles))
+        for sort_by, column in (("closing", None),
+                                ("peak", cycles.argmax(axis=1)),
+                                ("valley", cycles.argmin(axis=1))):
+            order = (rows if column is None
+                     else np.argsort(indices[rows, column]))
+            self.check(find_rainflow_cycles_from_ranges, y, cycles[order],
+                       indices[order], sort_by=sort_by)
+
+    def test_simple(self):
+        y = [0, 50, 10, 100, 30, 80, 0]
+        func = find_rainflow_cycles_from_ranges
+        self.check(func, y, [[50, 10], [30, 80], [100, 0]],
+                   [[1, 2], [4, 5], [3, 6]], sort_by="closing")
+        self.check(func, y, [[50, 10], [100, 0], [30, 80]],
+                   [[1, 2], [3, 6], [4, 5]], sort_by="peak")
+        self.check(func, y, [[50, 10], [30, 80], [100, 0]],
+                   [[1, 2], [4, 5], [3, 6]], sort_by="valley")
+
+    def test_underload_before_overload(self):
+        y = [10, 100, -50, 200, 10, 100, 10]
+        func = find_rainflow_cycles_from_ranges
+        self.check(func, y, [[10, 100], [10, 100], [200, -50]],
+                   [[4, 5], [6, 1], [3, 2]], sort_by="closing")
+        self.check(func, y, [[10, 100], [200, -50], [10, 100]],
+                   [[6, 1], [3, 2], [4, 5]], sort_by="peak")
+        self.check(func, y, [[200, -50], [10, 100], [10, 100]],
+                   [[3, 2], [4, 5], [6, 1]], sort_by="valley")
+
+    def test_small_ripple(self):
+        y = [0, 100, 60, 70, 0, 100, 0]
+        func = find_rainflow_cycles_from_ranges
+        self.check(func, y, [[60, 70], [100, 0], [100, 0]],
+                   [[2, 3], [1, 4], [5, 6]], sort_by="closing")
+        self.check(func, y, [[100, 0], [60, 70], [100, 0]],
+                   [[1, 4], [2, 3], [5, 6]], sort_by="peak")
+
+    def test_starts_and_ends_at_peak(self):
+        self.check_sorted([100, 0, 50, 20, 100],
+                          [[50, 20], [0, 100]], [[2, 3], [1, 4]])
+
+    def test_starts_at_valley_ends_at_peak(self):
+        # Both end points are kept at the join
+        self.check_sorted([0, 60, 20, 100],
+                          [[60, 20], [100, 0]], [[1, 2], [3, 0]])
+
+    def test_starts_at_peak_ends_at_valley(self):
+        self.check_sorted([100, 20, 60, 0],
+                          [[20, 60], [0, 100]], [[1, 2], [3, 0]])
+
+    def test_end_point_dropped_at_join(self):
+        # Falls to 30 at the end and on to 0 at the start of the repetition
+        self.check_sorted([0, 100, 50, 80, 30],
+                          [[50, 80], [100, 0]], [[2, 3], [1, 0]])
+
+    def test_start_point_dropped_at_join(self):
+        # Falls to 0 at the end, 30 at the start is on the way up again
+        self.check_sorted([30, 100, 50, 80, 0],
+                          [[50, 80], [0, 100]], [[2, 3], [4, 1]])
+
+    def test_both_points_dropped_at_join(self):
+        # Rises monotonically from -50 through the join to 100
+        self.check_sorted([10, 100, 20, 60, -50, 0],
+                          [[20, 60], [-50, 100]], [[2, 3], [4, 1]])
+
+    def test_monotonic_series(self):
+        self.check_sorted([1, 2, 3, 4, 5], [[5, 1]], [[4, 0]])
+
+    def test_random(self):
+        rng = np.random.default_rng(2)
+        signals = [rng.normal(size=n) for n in rng.integers(5, 300, size=50)]
+        # Few levels give repeated extremes and equal end points
+        signals += [rng.integers(0, 5, size=n).astype(float)
+                    for n in rng.integers(10, 60, size=200)]
+        for y in signals:
+            self.check_properties(y)
+
+    def check_properties(self, y):
+        k = 1024
+        ranges, means = find_rainflow_ranges(y, k=k, return_means=True)
+        rows = {}
+        for sort_by in ("closing", "peak", "valley"):
+            cycles, indices = find_rainflow_cycles_from_ranges(
+                y, k=k, sort_by=sort_by, return_index=True)
+            # The indices point to the cycles, and are used at most once
+            np.testing.assert_allclose(y[indices], cycles,
+                                       atol=0.51*np.ptp(y)/k)
+            self.assertEqual(np.unique(indices).size, indices.size)
+            peak_or_valley = {"peak": cycles.argmax(axis=1),
+                              "valley": cycles.argmin(axis=1)}
+            if sort_by == "closing":
+                np.testing.assert_allclose(
+                    np.abs(cycles[:, 1] - cycles[:, 0]), ranges)
+                np.testing.assert_allclose(cycles.mean(axis=1), means,
+                                           atol=1e-12)
+            else:
+                ix = indices[np.arange(len(indices)), peak_or_valley[sort_by]]
+                self.assertTrue(np.all(np.diff(ix) > 0))
+            rows[sort_by] = sorted(map(tuple, np.hstack((cycles, indices))))
+        self.assertEqual(rows["peak"], rows["closing"])
+        self.assertEqual(rows["valley"], rows["closing"])
+
+
+class TestFindPeakValleyCycles(CyclesTestCaseMixin, unittest.TestCase):
+    def test_simple(self):
+        y = [0, 50, 10, 100, 30, 80, 0]
+        func = find_peak_valley_cycles
+        self.check(func, y, [[50, 10], [100, 30], [80, 0]],
+                   [[1, 2], [3, 4], [5, 6]], start="peak")
+        self.check(func, y, [[0, 50], [10, 100], [30, 80]],
+                   [[0, 1], [2, 3], [4, 5]], start="valley")
+
+    def test_underload_before_overload(self):
+        self.check(find_peak_valley_cycles, [10, 100, -50, 200, 10, 100, 10],
+                   [[100, -50], [200, 10], [100, 10]],
+                   [[1, 2], [3, 4], [5, 6]])
+
+    def test_small_ripple(self):
+        y = [0, 100, 60, 70, 0, 100, 0]
+        func = find_peak_valley_cycles
+        self.check(func, y, [[100, 60], [70, 0], [100, 0]],
+                   [[1, 2], [3, 4], [5, 6]], h=0)
+        self.check(func, y, [[100, 0], [100, 0]], [[1, 4], [5, 6]], h=20)
+
+    def test_unpaired_points_are_left_out(self):
+        y = [100, 0, 50, 20, 80]
+        func = find_peak_valley_cycles
+        self.check(func, y, [[100, 0], [50, 20]], [[0, 1], [2, 3]],
+                   start="peak")
+        self.check(func, y, [[0, 50], [20, 80]], [[1, 2], [3, 4]],
+                   start="valley")
+
+    def test_random(self):
+        rng = np.random.default_rng(3)
+        for _ in range(50):
+            y = rng.normal(size=200)
+            for h in (0., 1.5):
+                for start, sign in (("peak", -1), ("valley", 1)):
+                    cycles, indices = find_peak_valley_cycles(
+                        y, k=1024, h=h, start=start, return_index=True)
+                    self.assertTrue(
+                        np.all(sign*(cycles[:, 1] - cycles[:, 0]) > 0))
+                    self.assertTrue(np.all(np.diff(indices.ravel()) > 0))
+                    np.testing.assert_allclose(y[indices], cycles,
+                                               atol=0.51*np.ptp(y)/1024)
+
+    def test_invalid_arguments(self):
+        y = np.array([0., 1., 0.])
+        for kwargs in (dict(h=-1.), dict(h=np.nan), dict(start="closing")):
+            with self.assertRaises(ValueError):
+                find_peak_valley_cycles(y, **kwargs)
+
+    def test_no_cycles(self):
+        with self.assertRaises(ValueError):
+            find_peak_valley_cycles(np.array([5., 5., 5.]))
+        with self.assertRaises(ValueError):
+            find_peak_valley_cycles(np.array([5., 5., 5.]), h=1.)
+        # A single valley-peak pair has no valley after the peak
+        with self.assertRaises(ValueError):
+            find_peak_valley_cycles(np.array([0., 1.]), start="peak")
+        # Everything is filtered out
+        with self.assertRaises(ValueError):
+            find_peak_valley_cycles(np.array([0., 1., 0.]), h=10.)
+
+
+class TestFindPeakValleyRanges(unittest.TestCase):
+    def check(self, y, ranges_true, means_true, **kwargs):
+        y, k = np.array(y, dtype=float), 2**16
+        ranges, means = find_peak_valley_ranges(
+            y, k=k, return_means=True, **kwargs)
+        atol = np.ptp(y)/k
+        np.testing.assert_allclose(ranges, ranges_true, atol=atol)
+        np.testing.assert_allclose(means, means_true, atol=atol)
+        np.testing.assert_array_equal(
+            find_peak_valley_ranges(y, k=k, **kwargs), ranges)
+
+    def test_start(self):
+        y = [0, 50, 10, 100, 30, 80, 0]
+        self.check(y, [40, 70, 80], [30, 65, 40])
+        self.check(y, [50, 90, 50], [25, 55, 55], start="valley")
+
+    def test_small_ripple(self):
+        y = [0, 100, 60, 70, 0, 100, 0]
+        self.check(y, [40, 70, 100], [80, 35, 50])
+        self.check(y, [100, 100], [50, 50], h=20)
+
+    def test_errors(self):
+        for y, kwargs in (([5., 5., 5.], {}), ([0., 1., 0.], dict(h=-1.)),
+                          ([0., 1., 0.], dict(start="closing"))):
+            with self.assertRaises(ValueError):
+                find_peak_valley_ranges(np.array(y), **kwargs)
+
+
 class TestLinearEnduranceCurve(unittest.TestCase):
     def setUp(self):
         self.m_true = 3.0

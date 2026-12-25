@@ -13,6 +13,8 @@ requires Python 3.11 or later and `numpy`.
 
 - Rainflow cycle counting: reversals, cycles, residue handling, ranges
   and means (`find_rainflow_ranges`, `find_rainflow_cycles`, ...).
+- Cycles in time order for crack growth with load interaction
+  (`find_rainflow_ranges` with `sort_by`, `find_peak_valley_cycles`).
 - Rainflow matrices and range counts (`find_rainflow_matrix`,
   `find_range_count`).
 - Racetrack filtering of small cycles (`find_reversals_racetrack_filtered`).
@@ -79,6 +81,49 @@ into the use of the package. It needs `matplotlib` for the plots.
 [![Rainflow example](https://raw.githubusercontent.com/gunnstein/fatpack/master/example.png)](https://github.com/gunnstein/fatpack/)
 
 Additional examples are found in the [examples folder](https://github.com/gunnstein/fatpack/tree/master/examples): Jupyter notebooks on rainflow matrices, DNV RP-C203 endurance curves and racetrack filtering.
+
+### Which counting method to use
+
+| Function | Pairing | Order of the cycles | Use for |
+| --- | --- | --- | --- |
+| `find_rainflow_ranges` | Rainflow | As they close, the largest come last | Miner's damage sum and crack growth without load interaction, where the order does not matter |
+| `find_rainflow_ranges` with `sort_by="peak"` or `"valley"` | Rainflow, the same cycles | By the index of the peak or valley | Retardation models (e.g. Wheeler, Willenborg, Huang-Moan), which need the cycles in the order they occur |
+| `find_peak_valley_cycles` | Each peak with the neighbouring valley in time | By time | Models which need each peak with the valley that follows (or precedes) it |
+
+Peak-valley counting is not a rainflow count. A small cycle within a large
+range splits the large range in two, so large ranges are underestimated unless
+small cycles are filtered out first with the argument `h`. The ranges and means
+of the peak-valley cycles are given by `find_peak_valley_ranges`.
+
+`find_rainflow_ranges` takes the data series as repeating, while
+`find_peak_valley_cycles` does not.
+
+The example below has an underload before an overload:
+
+```python
+import numpy as np
+import fatpack
+
+y = np.array([10., 100., -50., 200., 10., 100., 10.])
+
+S, Sm, rainflow_ix = fatpack.find_rainflow_ranges(
+    y, k=2**16, return_means=True, sort_by="peak", return_index=True)
+Smax, Smin = Sm + S/2., Sm - S/2.
+peak_valley, peak_valley_ix = fatpack.find_peak_valley_cycles(
+    y, k=2**16, return_index=True)
+```
+
+| Peak at index | Rainflow, sorted by peak | Peak-valley |
+| --- | --- | --- |
+| 1 | (10, 100) @ (6, 1) | (100, -50) @ (1, 2) |
+| 3 | (200, -50) @ (3, 2) | (200, 10) @ (3, 4) |
+| 5 | (10, 100) @ (4, 5) | (100, 10) @ (5, 6) |
+
+The cycles are given as (start, destination) @ (indices in `y`). Rainflow
+counting pairs the overload 200 with the earlier underload -50, while
+peak-valley counting pairs it with the valley that follows. The first rainflow
+cycle starts at the end of the series and closes in the next repetition, so its
+start index is larger than its destination index.
 
 ## Support
 
