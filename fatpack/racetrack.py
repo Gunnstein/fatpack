@@ -85,7 +85,7 @@ def find_reversals_racetrack_filtered(y, h, k=64):
 
     Arguments
     ---------
-    y : 1darray
+    y : 1darray[float]
         Dataseries containing the signal to find the reversals for.
     h : float
         Racetrack width, cycles with range lower than width are
@@ -132,6 +132,7 @@ def find_reversals_racetrack_filtered(y, h, k=64):
 
     """
 
+    y = np.asarray(y, dtype=float)
     _, ix = find_reversals(y, k=k)
     z, ixz = racetrack_filter(y[ix], h)
     ix = ix[ixz]

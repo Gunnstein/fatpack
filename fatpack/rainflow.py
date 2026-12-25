@@ -30,8 +30,7 @@ dataseries. This follows the description of "Modified ASTM Rainflow" for
 repeating histories in the NASGRO 9.1 release notes.
 """
 import numpy as np
-from math import fabs, isfinite
-from operator import index
+from math import fabs
 
 __all__ = ["find_reversals", "find_rainflow_cycles", "find_rainflow_matrix",
            "find_rainflow_ranges", "find_range_count", "concatenate_reversals"]
@@ -176,9 +175,8 @@ def _find_load_classes(y, Y):
     upper = np.append(upper, Y[0])
     classes = np.empty(y.size, dtype=np.int32)
     for start in range(0, y.size, _BLOCK_SIZE):
-        yb = np.asarray(y[start:start+_BLOCK_SIZE], dtype=np.float64)
-        with np.errstate(over="ignore"):
-            position = (yb - Y[0]) / width
+        yb = y[start:start+_BLOCK_SIZE]
+        position = (yb - Y[0]) / width
         c = np.clip(position, 0, n, out=position).astype(np.int32)
         # Rounding may place points close to a boundary one class off.
         c -= yb < Y[c]
@@ -196,7 +194,7 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
 
     Arguments
     ---------
-    y : 1darray
+    y : 1darray[float]
         Dataseries containing the signal to find the reversals for.
     k : int
         The number of intervals to divide the min-max range of the dataseries
@@ -214,17 +212,6 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
         The indices of the initial data series `y` which corresponds to the
         reversals.
 
-    Both arrays are empty if `y` is empty or never changes load class.
-
-    Raises
-    ------
-    ValueError
-        If `y` is not one-dimensional, contains NaN, infinite or masked
-        values, if `k` is lower than 1, or if `ymin` and `ymax` are not finite
-        or `ymin` is larger than `ymax`.
-    TypeError
-        If `y` is not real numbers or `k` is not an integer.
-
     Example
     -------
     >>> import fatpack
@@ -241,32 +228,7 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
 
     """
 
-    if np.ma.is_masked(y):
-        raise ValueError("y contains masked values")
-    y = np.asarray(y)
-    if y.dtype.kind == "O":
-        y = y.astype(np.float64)
-    if y.dtype.kind not in "biuf":
-        raise TypeError(f"y must be real numbers, got dtype {y.dtype}")
-    if y.ndim != 1:
-        raise ValueError(f"y must be one-dimensional, got shape {y.shape}")
-    k = index(k)
-    if k < 1:
-        raise ValueError(f"k must be 1 or larger, got {k}")
-    if y.size == 0:
-        return np.array([]), np.array([], dtype=int)
-
-    # Python floats avoid overflow and loss of precision if `y` has a small
-    # data type, e.g. int16 or float32. NaN carries through to min and max.
-    y_lower, y_upper = float(y.min()), float(y.max())
-    if not (isfinite(y_lower) and isfinite(y_upper)):
-        raise ValueError("y contains NaN or infinite values")
-    ymin = y_lower if ymin is None else float(ymin)
-    ymax = y_upper if ymax is None else float(ymax)
-    if not (isfinite(ymax - ymin) and ymin <= ymax):
-        raise ValueError("ymin and ymax must be finite with ymin <= ymax, "
-                         f"got {ymin!r} and {ymax!r}")
-
+    y = np.asarray(y, dtype=float)
     Y = get_load_class_boundaries(y, k, ymin=ymin, ymax=ymax)
     dY = Y[1] - Y[0]
     classes = _find_load_classes(y, Y)
