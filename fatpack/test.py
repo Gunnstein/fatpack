@@ -522,11 +522,63 @@ class TestEnduranceCurveParameters(unittest.TestCase):
 
 class TestRaceTrackFilter(BaseArrayTestCase, unittest.TestCase):
     def setUp(self):
+        # These are the classified (binned) reversal values, consistent
+        # with what `find_reversals` returns elsewhere in this file (see
+        # `TestFindReversals`/`TestFindReversalsStrict`). Before the fix
+        # for GH issue #28, `find_reversals_racetrack_filtered` incorrectly
+        # returned the raw dataseries values at the reversal indices
+        # instead, which is what this fixture used to encode.
         self.result_true = np.array(
-            [4.2,  7.3,  2., 10.3,  5.2,  8.5,  2.2, 12.,  5.5, 11.1,  1.,
-             9.5,  6., 12.,  3.9,  8.3,  1.2,  8.6,  3.9,  6.2])
+            [4.265625,  7.359375,  2.03125, 10.28125,  5.125, 8.5625,
+             2.203125, 12., 5.46875, 11.140625, 1., 9.421875,
+             5.984375, 12., 3.921875, 8.21875, 1.171875, 8.5625,
+             3.921875, 6.15625])
         y = TESTDATA['dataseries']
         self.result, _ = find_reversals_racetrack_filtered(y, 2, k=64)
+
+
+class TestRaceTrackFilterReturnsClassifiedValues(unittest.TestCase):
+    """Regression test for GH issue #28: `find_reversals_racetrack_filtered`
+    returned the raw dataseries values at the reversal indices instead of
+    the classified reversal values.
+
+    The returned values should equal the classified values of `y` at the
+    same indices, also when the filter removes the global extremes of `y`.
+    """
+    k = 64
+
+    @staticmethod
+    def get_dataseries(seed):
+        np.random.seed(seed)
+        return np.random.normal(size=200) * 10.
+
+    def get_filtered_series(self, y, h):
+        _, ix = find_reversals(y, k=self.k)
+        z, _ = racetrack_filter(y[ix], h)
+        return z
+
+    def assert_values_are_classified_values_of_y(self, y, h):
+        rev, ix = find_reversals_racetrack_filtered(y, h=h, k=self.k)
+        rev_y, ix_y = find_reversals(y, k=self.k)
+        binned = dict(zip(ix_y, rev_y))
+        self.assertGreater(len(rev), 2)
+        np.testing.assert_allclose(rev, [binned[i] for i in ix])
+
+    def test_global_extremes_kept(self):
+        y, h = self.get_dataseries(10), 5.
+        z = self.get_filtered_series(y, h)
+        self.assertEqual((y.min(), y.max()), (z.min(), z.max()))
+        self.assert_values_are_classified_values_of_y(y, h)
+
+    def test_global_maximum_removed_by_filter(self):
+        y, h = self.get_dataseries(194), 30.
+        self.assertLess(self.get_filtered_series(y, h).max(), y.max())
+        self.assert_values_are_classified_values_of_y(y, h)
+
+    def test_global_minimum_removed_by_filter(self):
+        y, h = self.get_dataseries(481), 30.
+        self.assertGreater(self.get_filtered_series(y, h).min(), y.min())
+        self.assert_values_are_classified_values_of_y(y, h)
 
 
 class StressCorrectorTestCaseMixin:

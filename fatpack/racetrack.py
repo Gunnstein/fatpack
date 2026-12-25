@@ -123,8 +123,10 @@ def find_reversals_racetrack_filtered(y, h, k=64):
     _, ix = find_reversals(y, k=k)
     z, ixz = racetrack_filter(y[ix], h)
     ix = ix[ixz]
-    rev, ixr = find_reversals(z, k=k)
-    return y[ix[ixr]], ix[ixr]
+    # Classify with the range of `y`, the filter may have removed the global
+    # extremes of `y` and the load classes would otherwise not match.
+    rev, ixr = find_reversals(z, k=k, ymin=y.min(), ymax=y.max())
+    return rev, ix[ixr]
 
 
 if __name__ == "__main__":
