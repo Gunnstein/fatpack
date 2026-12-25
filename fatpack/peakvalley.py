@@ -119,9 +119,9 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
     """
 
     if not h >= 0.:
-        raise ValueError("h must be zero or positive, got %r" % (h,))
+        raise ValueError(f"h must be zero or positive, got {h!r}")
     if start not in ("peak", "valley"):
-        raise ValueError("start must be 'peak' or 'valley', got %r" % (start,))
+        raise ValueError(f"start must be 'peak' or 'valley', got {start!r}")
     if h > 0.:
         reversals, reversals_ix = find_reversals_racetrack_filtered(y, h, k=k)
     else:

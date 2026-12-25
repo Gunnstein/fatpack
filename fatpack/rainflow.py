@@ -748,7 +748,7 @@ def find_modified_rainflow_cycles(y, k=64, sort_by="peak", return_index=False):
 
     if sort_by not in ("peak", "valley", "closing"):
         raise ValueError(
-            "sort_by must be 'peak', 'valley' or 'closing', got %r" % (sort_by,))
+            f"sort_by must be 'peak', 'valley' or 'closing', got {sort_by!r}")
     reversals, reversals_ix = find_reversals(y, k)
     cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
     indices = reversals_ix[cycles_ix]
