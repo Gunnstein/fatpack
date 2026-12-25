@@ -131,7 +131,7 @@ class AbstractEnduranceCurve(abc.ABC):
         >>> S = fatpack.find_rainflow_ranges(y)
         >>> D = curve.find_miner_sum(S)
         >>> print("The damage in signal y is D={0:3.2e}".format(D))
-        The damage in signal y is D=6.56e-05
+        The damage in signal y is D=6.54e-05
 
         """
 
@@ -191,7 +191,7 @@ class LinearEnduranceCurve(AbstractEnduranceCurve):
     >>> S = fatpack.find_rainflow_ranges(y)
     >>> D = curve.find_miner_sum(S)
     >>> print("The damage in signal y is D={0:3.2e}".format(D))
-    The damage in signal y is D=6.56e-05
+    The damage in signal y is D=6.54e-05
 
     Finally, we can create a figure of the endurance curve with matplotlib
     
@@ -295,7 +295,7 @@ class BiLinearEnduranceCurve(AbstractEnduranceCurve):
     >>> S = fatpack.find_rainflow_ranges(y)
     >>> D = curve.find_miner_sum(S)
     >>> print("The damage in signal y is D={0:3.2e}".format(D))
-    The damage in signal y is D=1.19e-04
+    The damage in signal y is D=1.18e-04
 
     Finally, we can create a figure of the endurance curve with matplotlib
     
@@ -435,7 +435,7 @@ class TriLinearEnduranceCurve(BiLinearEnduranceCurve):
     >>> S = fatpack.find_rainflow_ranges(y)
     >>> D = curve.find_miner_sum(S)
     >>> print("The damage in signal y is D={0:3.2e}".format(D))
-    The damage in signal y is D=9.23e-05
+    The damage in signal y is D=9.13e-05
 
     Finally, we can create a figure of the endurance curve with matplotlib
     

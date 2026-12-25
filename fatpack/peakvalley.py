@@ -12,7 +12,8 @@ from .racetrack import find_reversals_racetrack_filtered
 __all__ = ["find_peak_valley_cycles", "find_peak_valley_ranges"]
 
 
-def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
+def find_peak_valley_cycles(y, k=5000, h=0.0, start="peak",
+                            return_index=False):
     """Return cycles of successive peaks and valleys in time order.
 
     Each peak in the dataseries `y` is paired with the valley that follows
@@ -23,6 +24,10 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
     cycles are not filtered out. Use `h` to filter out small cycles before
     the peaks and valleys are paired. Removing small cycles from the result
     does not restore the large ranges.
+
+    Set `h` for noisy signals. The load classes only hide cycles smaller than
+    a class, so with the large default `k` even small noise splits the large
+    ranges.
 
     Arguments
     ---------
@@ -144,7 +149,8 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
         return reversals[pairs]
 
 
-def find_peak_valley_ranges(y, k=64, h=0.0, start="peak", return_means=False):
+def find_peak_valley_ranges(y, k=5000, h=0.0, start="peak",
+                            return_means=False):
     """Return the ranges of successive peaks and valleys in time order.
 
     Returns the ranges of the cycles found by `find_peak_valley_cycles`.

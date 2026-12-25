@@ -70,6 +70,9 @@ def find_reversals_strict(y, k=64, ymin=None, ymax=None):
     k : int
         The number of intervals to divide the min-max range of the dataseries
         into.
+        The default is lower than in `find_reversals`, since the strict
+        version loops over every interval. Pass the same `k` to both functions
+        to compare them.
     ymin : float
         min value of data series
     ymin : float
@@ -186,7 +189,7 @@ def _find_load_classes(y, Y):
     return classes
 
 
-def find_reversals(y, k=64, ymin=None, ymax=None):
+def find_reversals(y, k=5000, ymin=None, ymax=None):
     """Return reversals (peaks and valleys) and indices of reversals in `y`.
 
     The data points in the dataseries `y` are classified into `k` constant
@@ -570,7 +573,7 @@ def find_rainflow_matrix(data_array, rowbins, colbins, counts=None,
         return mat
 
 
-def find_rainflow_ranges(y, k=64, return_means=False, sort_by="closing",
+def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
                          return_index=False):
     """Returns the ranges of the complete series (incl. residue)
 
@@ -725,6 +728,9 @@ def find_rainflow_ranges_strict(y, k=64, return_means=False):
     k : int
         The number of intervals to divide the min-max range of the dataseries
         into.
+        The default is lower than in `find_rainflow_ranges`, since the strict
+        version loops over every interval. Pass the same `k` to both functions
+        to compare them.
     return_means : bool
         Return mean for each rainflow range.
 
