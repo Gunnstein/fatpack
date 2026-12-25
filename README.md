@@ -7,7 +7,7 @@
 [![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.7246500.svg)](https://doi.org/10.5281/zenodo.7246500)
 
 Python package for fatigue analysis of data series. The package
-requires Python 3.8 or later and `numpy`.
+requires Python 3.11 or later and `numpy`.
 
 ## Features
 
