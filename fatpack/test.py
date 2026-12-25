@@ -271,6 +271,73 @@ class TestFindReversals(unittest.TestCase):
         np.testing.assert_allclose(self.reversal_est, self.reversal_true)
 
 
+class TestFindReversalsReference(unittest.TestCase):
+    @staticmethod
+    def reference(y, k=64, ymin=None, ymax=None):
+        """Direct implementation, classifies with `np.digitize`."""
+        Y = get_load_class_boundaries(y, k, ymin=ymin, ymax=ymax)
+        dY = Y[1] - Y[0]
+        z = Y[0] + dY/2. + (np.digitize(y, Y) - 1) * dY
+        ix = np.flatnonzero(np.diff(z))
+        if ix.size == 0:
+            return np.array([]), np.array([], dtype=int)
+        ix = np.append(ix, ix[-1]+1)
+        s = np.sign(np.diff(z[ix]))
+        ix = ix[np.r_[True, s[1:] != s[:-1], True]]
+        return z[ix], ix
+
+    def assert_equals_reference(self, y, **kwargs):
+        rev, ix = find_reversals(y, **kwargs)
+        rev_true, ix_true = self.reference(y, **kwargs)
+        np.testing.assert_array_equal(ix, ix_true)
+        np.testing.assert_array_equal(rev, rev_true)
+
+    def test_matches_digitize(self):
+        rng = np.random.default_rng(10)
+        y = rng.normal(size=2000) * 10.
+        series = {
+            "random": y,
+            "on boundaries": np.round(y, 1),
+            "integers": rng.integers(-9, 9, 2000),
+            "walk": np.cumsum(y),
+            "offset": y + 1e9,
+            "longer than block": rng.normal(size=2**16 + 1),
+        }
+        for name, yi in series.items():
+            for k in (1, 10, 64, 1000, 2**16):
+                with self.subTest(series=name, k=k):
+                    self.assert_equals_reference(yi, k=k)
+
+    def test_points_outside_limits(self):
+        y = np.random.default_rng(10).normal(size=500) * 10.
+        self.assert_equals_reference(y, ymin=-5., ymax=5.)
+        self.assert_equals_reference(y, ymin=-500., ymax=500.)
+
+    def test_other_dtypes_match_float64(self):
+        y = np.random.default_rng(10).normal(size=500) * 8000.
+        for dtype in ("int16", "float32"):
+            yi = np.clip(y, -32000, 32000).astype(dtype)
+            for k in (64, 2**16):
+                with self.subTest(dtype=dtype, k=k):
+                    yf = yi.astype(float)
+                    np.testing.assert_array_equal(
+                        find_reversals(yi, k=k), find_reversals(yf, k=k))
+                    np.testing.assert_array_equal(
+                        find_reversals_racetrack_filtered(yi, 5000., k=k),
+                        find_reversals_racetrack_filtered(yf, 5000., k=k))
+
+    def test_variation_close_to_rounding_error(self):
+        rng = np.random.default_rng(10)
+        for size in (1, 2, 5, 40):
+            y = 1e16 + 2. * rng.integers(0, size + 1, 200)
+            for k in (1, 10, 64):
+                with self.subTest(size=size, k=k):
+                    rev, _ = find_reversals(y, k=k)
+                    d = np.diff(rev)
+                    self.assertTrue(np.all(d != 0.))
+                    self.assertTrue(np.all((d[1:] > 0.) != (d[:-1] > 0.)))
+
+
 class TestFindReversalsNoVariation(unittest.TestCase):
     """Regression tests for GH issue #14: `find_reversals` (and the
     strict variant) used to raise IndexError on a dataseries with no
@@ -879,6 +946,58 @@ class TestRaceTrackFilterReturnsClassifiedValues(unittest.TestCase):
         y, h = self.get_dataseries(481), 30.
         self.assertGreater(self.get_filtered_series(y, h).min(), y.min())
         self.assert_values_are_classified_values_of_y(y, h)
+
+
+class TestRaceTrackFilterReference(unittest.TestCase):
+    """Compare `racetrack_filter` with a direct implementation."""
+
+    @staticmethod
+    def reference_indices(y, h):
+        center, ix = y[0], [0]
+        for i in range(1, y.size-1):
+            dy = y[i] - center
+            if abs(dy) > h / 2.:
+                center = y[i] - np.sign(dy) * h / 2.
+                ix.append(i)
+        if y.size > 1:
+            ix.append(y.size-1)
+        return np.array(ix, dtype=int)
+
+    def assert_equals_reference(self, y, h):
+        signal, ix = racetrack_filter(y, h)
+        ix_true = self.reference_indices(y, h)
+        np.testing.assert_array_equal(ix, ix_true)
+        np.testing.assert_array_equal(signal, y[ix_true])
+        self.assertEqual(signal.dtype, y.dtype)
+
+    def test_random_series(self):
+        rng = np.random.default_rng(10)
+        for h in (0., 1., 15., 50.):
+            with self.subTest(h=h):
+                self.assert_equals_reference(rng.normal(size=500) * 10., h)
+
+    def test_steps_equal_to_half_width(self):
+        # Integer steps often fall exactly on the limit h/2.
+        rng = np.random.default_rng(10)
+        for h in (2, 4, 6):
+            with self.subTest(h=h):
+                self.assert_equals_reference(rng.integers(-5, 6, 500), h)
+
+    def test_series_longer_than_chunk(self):
+        rng = np.random.default_rng(10)
+        n = 2**16
+        for size in (n, n+1, n+2, n+3, 2*n+10):
+            with self.subTest(size=size):
+                self.assert_equals_reference(rng.normal(size=size) * 10., 15.)
+
+    def test_short_series(self):
+        for y in ([1.], [1., 1.], [1., 2.]):
+            with self.subTest(y=y):
+                self.assert_equals_reference(np.array(y), 5.)
+
+    def test_empty_series(self):
+        signal, ix = racetrack_filter(np.array([]), 5.)
+        self.assertEqual((signal.size, ix.size), (0, 0))
 
 
 class StressCorrectorTestCaseMixin:

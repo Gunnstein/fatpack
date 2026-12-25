@@ -148,6 +148,44 @@ def find_reversals_strict(y, k=64, ymin=None, ymax=None):
     return y[revix], np.array(revix)
 
 
+# Number of points `_find_load_classes` classifies at a time.
+_BLOCK_SIZE = 2**16
+
+
+def _find_load_classes(y, Y):
+    """Return the load class of each point in `y`.
+
+    Equal to `np.digitize(y, Y) - 1`, but faster since the boundaries `Y` are
+    evenly spaced. Points outside the boundaries are placed in class -1 or
+    `Y.size - 1`. Load classes too narrow to tell apart are merged.
+    """
+    n = Y.size - 1
+    width = (Y[-1] - Y[0]) / n
+    resolution = np.finfo(np.float64).eps * max(abs(Y[0]), abs(Y[-1]))
+    if not width > 16. * resolution:
+        # The classes are too narrow compared to the rounding error, or `y` is
+        # constant, so the class cannot be calculated from the width.
+        classes = np.digitize(y, np.maximum.accumulate(Y)) - 1
+        midpoints = Y[0] + (Y[1]-Y[0])/2. + classes * (Y[1]-Y[0])
+        _, first, inverse = np.unique(
+            midpoints, return_index=True, return_inverse=True)
+        return classes[first][inverse]
+
+    upper = np.append(Y[1:], np.inf)
+    # Entry -1 is the upper boundary of the points below `Y[0]`.
+    upper = np.append(upper, Y[0])
+    classes = np.empty(y.size, dtype=np.int32)
+    for start in range(0, y.size, _BLOCK_SIZE):
+        yb = y[start:start+_BLOCK_SIZE]
+        position = (yb - Y[0]) / width
+        c = np.clip(position, 0, n, out=position).astype(np.int32)
+        # Rounding may place points close to a boundary one class off.
+        c -= yb < Y[c]
+        c += yb >= upper[c]
+        classes[start:start+_BLOCK_SIZE] = c
+    return classes
+
+
 def find_reversals(y, k=64, ymin=None, ymax=None):
     """Return reversals (peaks and valleys) and indices of reversals in `y`.
 
@@ -157,15 +195,15 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
 
     Arguments
     ---------
-    y : 1darray
+    y : 1darray[float]
         Dataseries containing the signal to find the reversals for.
     k : int
         The number of intervals to divide the min-max range of the dataseries
         into.
     ymin : float
-        min value of data series
-    ymin : float
-        max value of data series
+        min value of data series, found from `y` if not given.
+    ymax : float
+        max value of data series, found from `y` if not given.
 
     Returns
     -------
@@ -191,32 +229,25 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
 
     """
 
+    y = np.asarray(y, dtype=float)
     Y = get_load_class_boundaries(y, k, ymin=ymin, ymax=ymax)
     dY = Y[1] - Y[0]
-
-    # Classifying points into levels
-    i = np.digitize(y, Y)
-    z = Y[0] + dY/2. + (i-1) * dY
+    classes = _find_load_classes(y, Y)
 
     # Find successive datapoints in each class
-    dz = z[1:]-z[:-1]
-    ix = np.argwhere(dz != 0.).ravel()
+    ix = np.flatnonzero(classes[1:] != classes[:-1])
     if ix.size == 0:
         # The dataseries never changes load class, i.e no reversals.
         return np.array([]), np.array([], dtype=int)
-    ix = np.append(ix, (ix[-1]+1))
-    dz1, dz2 = np.diff(z[ix][:-1]), np.diff(z[ix][1:])
-    dz = dz1 * dz2
-    revix = ix[np.argwhere(dz < 0.).ravel()+1]
-    revix = np.insert(revix, (0), ix[0])
-    if revix.size < 2:
-        # No interior turning point was found, i.e the dataseries is
-        # monotonic (in the classified sense), so the final point is the
-        # other reversal.
-        revix = np.append(revix, ix[-1])
-    elif (z[revix[-1]] - z[revix[-2]])*(z[ix[-1]] - z[revix[-1]]) < 0.:
-        revix = np.append(revix, ix[-1])
-    return z[revix], np.array(revix)
+    ix = np.append(ix, ix[-1]+1)
+
+    # The turning points are where the direction changes, the first and last
+    # points are always reversals.
+    c = classes[ix]
+    rising = c[1:] > c[:-1]
+    turns = np.flatnonzero(rising[1:] != rising[:-1]) + 1
+    revix = np.concatenate((ix[:1], ix[turns], ix[-1:]))
+    return Y[0] + dY/2. + classes[revix] * dY, revix
 
 
 def _find_join(reversals1, reversals2):
