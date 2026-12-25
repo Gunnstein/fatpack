@@ -364,9 +364,9 @@ def find_rainflow_cycles(reversals, return_index=False):
 
     """
 
-    # The cycles are collected in flat lists, start and destination point in
-    # turn, which is faster than a list of pairs.
-    result = []
+    # Only the positions of the cycles are collected, in a flat list with start
+    # and destination point in turn, which is faster than a list of pairs.
+    reversals = np.asarray(reversals)
     residue = []
     result_ix = []
     residue_ix = []
@@ -379,22 +379,19 @@ def find_rainflow_cycles(reversals, return_index=False):
             S0, S1, S2, S3 = residue[-4], residue[-3], residue[-2], residue[-1]
             dS1, dS2, dS3 = fabs(S1-S0), fabs(S2-S1), fabs(S3-S2)
             if (dS2 <= dS1) and (dS2 <= dS3):
-                result += [S1, S2]
                 result_ix += residue_ix[-3:-1]
                 del residue[-3:-1]
                 del residue_ix[-3:-1]
                 len_residue -= 2
             else:
                 break
-    cycles, residue = np.array(result), np.array(residue)
-    if len(result) > 0:
-        cycles = cycles.reshape(-1, 2)
+    cycles_ix = np.array(result_ix, dtype=int).reshape(-1, 2)
+    residue_ix = np.array(residue_ix, dtype=int)
+    cycles = reversals[cycles_ix] if len(cycles_ix) > 0 else np.array([])
     if return_index:
-        return (cycles, residue,
-                np.array(result_ix, dtype=int).reshape(-1, 2),
-                np.array(residue_ix, dtype=int))
+        return cycles, np.array(residue), cycles_ix, residue_ix
     else:
-        return cycles, residue
+        return cycles, np.array(residue)
 
 
 def _find_rainflow_cycles_repeating(reversals):
