@@ -1,6 +1,4 @@
 # -*- coding: utf-8 -*-
-from __future__ import (division, print_function, absolute_import,
-                        unicode_literals)
 import abc
 from functools import wraps
 import numpy as np
@@ -25,15 +23,19 @@ def ensure_array(method):
     return wrapped_method
 
 
-class AbstractEnduranceCurve(object):
+class AbstractEnduranceCurve(abc.ABC):
     """Abstract endurance curve.
 
     Concrete subclasses should define methods:
         `get_endurance`
         `get_stress`
 
+    Model parameters (e.g. slopes and knee points) are class attributes
+    which act as defaults. Subclasses accept the same parameters as
+    keyword arguments at initialization; a parameter given there is
+    stored on the instance and overrides the class default for that
+    instance only.
     """
-    __metaclass__ = abc.ABCMeta
 
     Ninf = np.inf
 
@@ -48,6 +50,16 @@ class AbstractEnduranceCurve(object):
             Characteristic stress
         """
         self.Sc = Sc
+
+    def _set_parameters(self, **parameters):
+        """Set model parameters on the instance, skipping those that are None.
+
+        Parameters left as None are not set on the instance, so the
+        class attribute (default) continues to apply.
+        """
+        for name, value in parameters.items():
+            if value is not None:
+                setattr(self, name, value)
 
     @abc.abstractmethod
     def get_endurance(self, S):
@@ -158,9 +170,10 @@ class LinearEnduranceCurve(AbstractEnduranceCurve):
 
     In fatpack the slope parameter (m) and the `detail category` or
     `characteristic` stress and endurance (Sc, Nc) is used to define
-    the linear curve. The default values for the characteristic
-    endurance `Nc` (2.0e6) and the slope `m` (5.0) properties can be
-    adjusted on the instance and class.
+    the linear curve. The characteristic endurance `Nc` (default 2.0e6)
+    and the slope `m` (default 5.0) can be given as keyword arguments,
+    e.g. `LinearEnduranceCurve(90., m=3.0, Nc=5.0e6)`. The defaults are
+    class attributes and can also be adjusted on the instance and class.
 
     Example
     -------
@@ -197,6 +210,23 @@ class LinearEnduranceCurve(AbstractEnduranceCurve):
     m = 5.0
     Nc = 2.0e6
 
+    def __init__(self, Sc, *, m=None, Nc=None):
+        """Define linear endurance curve.
+
+        See class docstring for more information.
+
+        Arguments
+        ---------
+        Sc : float
+            Characteristic stress
+        m : float, optional
+            Slope parameter. Defaults to the class attribute `m`.
+        Nc : float, optional
+            Characteristic endurance. Defaults to the class attribute `Nc`.
+        """
+        super().__init__(Sc)
+        self._set_parameters(m=m, Nc=Nc)
+
     @property
     def C(self):
         """Characteristic intercept constant."""
@@ -204,7 +234,9 @@ class LinearEnduranceCurve(AbstractEnduranceCurve):
 
     @ensure_array
     def get_endurance(self, S):
-        return self.Nc * (self.Sc / S) ** self.m
+        # A stress range of zero gives infinite endurance, i.e. no damage
+        with np.errstate(divide="ignore"):
+            return self.Nc * (self.Sc / S) ** self.m
 
     @ensure_array
     def get_stress(self, N):
@@ -240,9 +272,12 @@ class BiLinearEnduranceCurve(AbstractEnduranceCurve):
     The slope parameters (m1, m2), endurance value at the knee point
     of the bilinear curve (Nd) and the `detail category` or
     `characteristic` stress and endurance (Sc, Nc) is used to define
-    the bilinear curve. The default values for the characteristic
-    endurance `Nc` (2.0e6) and the slope `m` (5.0) properties can be
-    adjusted on the instance and class.
+    the bilinear curve. The characteristic endurance `Nc` (default 2.0e6),
+    the knee point endurance `Nd` (default 5.0e6) and the slopes `m1`
+    (default 3.0) and `m2` (default 5.0) can be given as keyword
+    arguments, e.g. `BiLinearEnduranceCurve(90., m1=3.0, m2=5.0)`. The
+    defaults are class attributes and can also be adjusted on the
+    instance and class.
 
     Example
     -------
@@ -281,23 +316,50 @@ class BiLinearEnduranceCurve(AbstractEnduranceCurve):
     m1 = 3.0
     m2 = 5.0
 
+    def __init__(self, Sc, *, m1=None, m2=None, Nc=None, Nd=None):
+        """Define bilinear endurance curve.
+
+        See class docstring for more information.
+
+        Arguments
+        ---------
+        Sc : float
+            Characteristic stress
+        m1 : float, optional
+            Slope parameter of the first segment (N <= Nd). Defaults to
+            the class attribute `m1`.
+        m2 : float, optional
+            Slope parameter of the second segment (N > Nd). Defaults to
+            the class attribute `m2`.
+        Nc : float, optional
+            Characteristic endurance. Defaults to the class attribute `Nc`.
+        Nd : float, optional
+            Endurance at the knee point. Defaults to the class attribute
+            `Nd`.
+        """
+        super().__init__(Sc)
+        self._set_parameters(m1=m1, m2=m2, Nc=Nc, Nd=Nd)
+
     @property
     def Sd(self):
+        """Stress range at the knee point (constant amplitude fatigue limit)."""
         return self.Sc * (self.Nc / self.Nd) ** (1. / self.m1)
 
     @property
     def curve1(self):
-        curve = LinearEnduranceCurve(self.Sc)
-        curve.Nc = self.Nc
-        curve.m = self.m1
-        return curve
+        """Linear endurance curve of the first segment (N <= Nd).
+
+        A new curve is created from the current parameters on each access.
+        """
+        return LinearEnduranceCurve(self.Sc, m=self.m1, Nc=self.Nc)
 
     @property
     def curve2(self):
-        curve = LinearEnduranceCurve(self.Sd)
-        curve.Nc = self.Nd
-        curve.m = self.m2
-        return curve
+        """Linear endurance curve of the second segment (N > Nd).
+
+        A new curve is created from the current parameters on each access.
+        """
+        return LinearEnduranceCurve(self.Sd, m=self.m2, Nc=self.Nd)
 
     @ensure_array
     def get_endurance(self, S):
@@ -350,7 +412,12 @@ class TriLinearEnduranceCurve(BiLinearEnduranceCurve):
     The slope parameters (m1, m2), endurance values at the knee points
     of the trilinear curve (Nd, Nl) and the `detail category` or
     `characteristic` stress and endurance (Sc, Nc) is used to define
-    the trilinear curve.
+    the trilinear curve. The characteristic endurance `Nc` (default
+    2.0e6), the knee point endurances `Nd` (default 5.0e6) and `Nl`
+    (default 1.0e8) and the slopes `m1` (default 3.0) and `m2` (default
+    5.0) can be given as keyword arguments, e.g.
+    `TriLinearEnduranceCurve(90., Nl=2.0e8)`. The defaults are class
+    attributes and can also be adjusted on the instance and class.
 
     Example
     -------
@@ -390,6 +457,33 @@ class TriLinearEnduranceCurve(BiLinearEnduranceCurve):
     m1 = 3.0
     m2 = 5.0
 
+    def __init__(self, Sc, *, m1=None, m2=None, Nc=None, Nd=None, Nl=None):
+        """Define trilinear endurance curve.
+
+        See class docstring for more information.
+
+        Arguments
+        ---------
+        Sc : float
+            Characteristic stress
+        m1 : float, optional
+            Slope parameter of the first segment (N <= Nd). Defaults to
+            the class attribute `m1`.
+        m2 : float, optional
+            Slope parameter of the second segment (Nd < N <= Nl).
+            Defaults to the class attribute `m2`.
+        Nc : float, optional
+            Characteristic endurance. Defaults to the class attribute `Nc`.
+        Nd : float, optional
+            Endurance at the first knee point. Defaults to the class
+            attribute `Nd`.
+        Nl : float, optional
+            Endurance at the cut-off limit. Defaults to the class
+            attribute `Nl`.
+        """
+        super().__init__(Sc, m1=m1, m2=m2, Nc=Nc, Nd=Nd)
+        self._set_parameters(Nl=Nl)
+
     @property
     def Sl(self):
         """Variable amplitude fatigue limit."""
@@ -397,13 +491,13 @@ class TriLinearEnduranceCurve(BiLinearEnduranceCurve):
 
     @ensure_array
     def get_endurance(self, S):
-        N = super(TriLinearEnduranceCurve, self).get_endurance(S)
+        N = super().get_endurance(S)
         N[S<self.Sl] = self.Ninf
         return N
 
     @ensure_array
     def get_stress(self, N):
-        S = super(TriLinearEnduranceCurve, self).get_stress(N)
+        S = super().get_stress(N)
         S[N > self.Nl] = self.curve2.get_stress(self.Nl)
         return S
 

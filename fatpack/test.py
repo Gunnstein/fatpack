@@ -1,8 +1,8 @@
 # -*- coding: utf-8 -*-
-from __future__ import (division, print_function, absolute_import,
-                        unicode_literals)
 import numpy as np
 import unittest
+import unittest.mock
+import warnings
 from .rainflow import (get_load_classes, get_load_class_boundaries,
                        find_reversals_strict, find_rainflow_ranges_strict,
                        )
@@ -97,6 +97,50 @@ class TestConcatenateResidue(BaseArrayTestCase, unittest.TestCase):
         with self.assertRaises(ValueError):
             concatenate_reversals(residue, residue)
 
+    def test_end_down_join_down_start_up(self):
+        # R1[-1] is mid-ramp and must be dropped, keeping the minimum -1.
+        result = concatenate_reversals(np.array([0., 5., 1.]),
+                                       np.array([-1., 4., 0.]))
+        np.testing.assert_array_equal(result, [0., 5., -1., 4., 0.])
+
+    def test_end_down_join_up_start_up(self):
+        # R2[0] is mid-ramp and must be dropped, keeping the minimum 1.
+        result = concatenate_reversals(np.array([0., 5., 1.]),
+                                       np.array([2., 4., 0.]))
+        np.testing.assert_array_equal(result, [0., 5., 1., 4., 0.])
+
+    def test_end_up_join_up_start_down(self):
+        result = concatenate_reversals(np.array([0., -5., -1.]),
+                                       np.array([1., -4., 0.]))
+        np.testing.assert_array_equal(result, [0., -5., 1., -4., 0.])
+
+    def test_end_up_join_down_start_down(self):
+        result = concatenate_reversals(np.array([0., -5., -1.]),
+                                       np.array([-2., -4., 0.]))
+        np.testing.assert_array_equal(result, [0., -5., -1., -4., 0.])
+
+    def test_matches_turning_points_of_concatenation(self):
+        def turning_points(v):
+            d = np.diff(v)
+            return v[np.r_[True, d[1:] * d[:-1] < 0, True]]
+
+        rng = np.random.default_rng(33)
+        for _ in range(500):
+            r1 = turning_points(rng.normal(size=rng.integers(4, 30)))
+            r2 = turning_points(rng.normal(size=rng.integers(4, 30)))
+            np.testing.assert_array_equal(
+                concatenate_reversals(r1, r2),
+                turning_points(np.concatenate([r1, r2])))
+
+
+class TestFindRainflowRangesClosesResidue(unittest.TestCase):
+    def test_largest_range_is_global_range(self):
+        # A random block whose residue junction joins the global extremes;
+        # the largest rainflow range must be the global range.
+        y = np.random.default_rng(45).normal(-1.0, 2.5, size=100)
+        ranges = find_rainflow_ranges(y, k=1024)
+        self.assertAlmostEqual(ranges.max(), y.max() - y.min())
+
 
 class TestFindRainflowCycles(unittest.TestCase):
     def setUp(self):
@@ -149,6 +193,22 @@ class TestFindRainflowMatrix(BaseArrayTestCase, unittest.TestCase):
         cycles = TESTDATA['cycles']
         bins = TESTDATA['class_boundaries']
         self.result = find_rainflow_matrix(cycles, bins, bins)
+
+
+class TestFindRainflowMatrixIntBins(unittest.TestCase):
+    def setUp(self):
+        cycles = TESTDATA['cycles']
+        self.rowbins, self.colbins, self.result = find_rainflow_matrix(
+            cycles, 5, 7, return_bins=True)
+
+    def test_bin_edge_counts_match_requested_bin_counts(self):
+        # `rowbins`/`colbins` given as an int are the number of bins, which
+        # needs one more edge than bins (5 bins -> 6 edges).
+        self.assertEqual(self.rowbins.size, 6)
+        self.assertEqual(self.colbins.size, 8)
+
+    def test_matrix_shape_matches_requested_bin_counts(self):
+        self.assertEqual(self.result.shape, (5, 7))
 
 
 class TestFindRainflowRanges(BaseArrayTestCase, unittest.TestCase):
@@ -209,6 +269,58 @@ class TestFindReversals(unittest.TestCase):
 
     def test_reversal(self):
         np.testing.assert_allclose(self.reversal_est, self.reversal_true)
+
+
+class TestFindReversalsNoVariation(unittest.TestCase):
+    """Regression tests for GH issue #14: `find_reversals` (and the
+    strict variant) used to raise IndexError on a dataseries with no
+    turning points, instead of returning an empty result.
+    """
+    def test_constant_series_has_no_reversals(self):
+        y = np.array([5., 5., 5., 5., 5.])
+        reversals, indices = find_reversals(y)
+        self.assertEqual(reversals.size, 0)
+        self.assertEqual(indices.size, 0)
+
+    def test_constant_series_has_no_reversals_strict(self):
+        y = np.array([5., 5., 5., 5., 5.])
+        reversals, indices = find_reversals_strict(y)
+        self.assertEqual(reversals.size, 0)
+        self.assertEqual(indices.size, 0)
+
+    def test_monotonic_series_has_start_and_end_as_reversals(self):
+        y = np.array([1., 2., 3., 4., 5.])
+        reversals, indices = find_reversals(y)
+        np.testing.assert_allclose(reversals, [1., 5.])
+        np.testing.assert_allclose(indices, [0, 4])
+
+    def test_monotonic_series_has_start_and_end_as_reversals_strict(self):
+        y = np.array([1., 2., 3., 4., 5.])
+        reversals, indices = find_reversals_strict(y)
+        np.testing.assert_allclose(reversals, [1., 5.])
+        np.testing.assert_allclose(indices, [0, 4])
+
+
+class TestFindRainflowRangesNoCycles(unittest.TestCase):
+    """Regression tests for GH issue #14: `find_rainflow_ranges` used to
+    raise IndexError (from deep inside `find_reversals` or
+    `concatenate_reversals`) instead of the documented ValueError when
+    a dataseries has no rainflow cycles.
+    """
+    def test_constant_series_raises_value_error(self):
+        y = np.array([5., 5., 5., 5., 5.])
+        with self.assertRaises(ValueError):
+            find_rainflow_ranges(y)
+
+    def test_constant_series_raises_value_error_strict(self):
+        y = np.array([5., 5., 5., 5., 5.])
+        with self.assertRaises(ValueError):
+            find_rainflow_ranges_strict(y)
+
+    def test_monotonic_series_returns_single_half_cycle_range(self):
+        y = np.array([1., 2., 3., 4., 5.])
+        ranges = find_rainflow_ranges(y)
+        np.testing.assert_allclose(ranges, [4.])
 
 
 class TestLinearEnduranceCurve(unittest.TestCase):
@@ -293,7 +405,7 @@ class TestBiLinearEnduranceCurve(TestLinearEnduranceCurve):
 
 class TestTriLinearEnduranceCurve(TestBiLinearEnduranceCurve):
     def setUp(self):
-        super(TestTriLinearEnduranceCurve, self).setUp()
+        super().setUp()
         self.crv = TriLinearEnduranceCurve(self.Sc_true)
         self.crv.m1 = self.m1_true
         self.crv.Nc = self.Nc_true
@@ -316,6 +428,96 @@ class TestTriLinearEnduranceCurve(TestBiLinearEnduranceCurve):
 
     def test_Nl(self):
         self.assertEqual(self.Nl_true, self.crv.Nl)
+
+
+class TestLinearEnduranceCurveKwargs(TestLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = LinearEnduranceCurve(
+            self.Sc_true, m=self.m_true, Nc=self.Nc_true)
+
+
+class TestBiLinearEnduranceCurveKwargs(TestBiLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = BiLinearEnduranceCurve(
+            self.Sc_true, m1=self.m1_true, m2=self.m2_true,
+            Nc=self.Nc_true, Nd=self.Nd_true)
+
+
+class TestTriLinearEnduranceCurveKwargs(TestTriLinearEnduranceCurve):
+    def setUp(self):
+        super().setUp()
+        self.crv = TriLinearEnduranceCurve(
+            self.Sc_true, m1=self.m1_true, m2=self.m2_true,
+            Nc=self.Nc_true, Nd=self.Nd_true, Nl=self.Nl_true)
+
+
+class TestEnduranceCurveZeroStressRange(unittest.TestCase):
+    def test_zero_range_gives_no_damage_and_no_warning(self):
+        for cls in (LinearEnduranceCurve, BiLinearEnduranceCurve,
+                    TriLinearEnduranceCurve):
+            with self.subTest(cls=cls.__name__):
+                crv = cls(90.)
+                with warnings.catch_warnings():
+                    warnings.simplefilter("error")
+                    self.assertEqual(np.inf, crv.get_endurance(0.))
+                    self.assertEqual(np.inf, crv.get_endurance(0))
+                    self.assertEqual(
+                        crv.find_miner_sum(np.array([100.])),
+                        crv.find_miner_sum(np.array([0., 100.])))
+
+
+class TestEnduranceCurveParameters(unittest.TestCase):
+    def test_abstract_curve_cannot_be_instantiated(self):
+        from .endurance import AbstractEnduranceCurve
+        with self.assertRaises(TypeError):
+            AbstractEnduranceCurve(90.)
+
+    def test_defaults_are_class_attributes(self):
+        crv = TriLinearEnduranceCurve(90.)
+        for name in ("m1", "m2", "Nc", "Nd", "Nl"):
+            self.assertEqual(getattr(TriLinearEnduranceCurve, name),
+                             getattr(crv, name))
+            self.assertNotIn(name, vars(crv))
+
+    def test_kwarg_is_stored_on_instance_only(self):
+        crv = LinearEnduranceCurve(90., m=3.)
+        self.assertEqual(3., crv.m)
+        self.assertEqual(5., LinearEnduranceCurve.m)
+        self.assertEqual(5., LinearEnduranceCurve(90.).m)
+
+    def test_class_attribute_change_applies_without_kwarg(self):
+        crv_before = LinearEnduranceCurve(90.)
+        with unittest.mock.patch.object(LinearEnduranceCurve, "m", 3.):
+            crv_after = LinearEnduranceCurve(90.)
+            self.assertEqual(3., crv_before.m)
+            self.assertEqual(3., crv_after.m)
+            self.assertEqual(4., LinearEnduranceCurve(90., m=4.).m)
+
+    def test_instance_attribute_change_after_creation(self):
+        crv = BiLinearEnduranceCurve(90., m1=4.)
+        crv.m1 = 3.5
+        self.assertEqual(3.5, crv.m1)
+        self.assertEqual(3.5, crv.curve1.m)
+
+    def test_subcurves_use_parent_parameters(self):
+        crv = TriLinearEnduranceCurve(
+            90., m1=4., m2=6., Nc=1.0e6, Nd=1.0e7, Nl=2.0e8)
+        self.assertEqual((crv.Sc, 4., 1.0e6),
+                         (crv.curve1.Sc, crv.curve1.m, crv.curve1.Nc))
+        self.assertEqual((crv.Sd, 6., 1.0e7),
+                         (crv.curve2.Sc, crv.curve2.m, crv.curve2.Nc))
+
+    def test_parameters_are_keyword_only(self):
+        with self.assertRaises(TypeError):
+            LinearEnduranceCurve(90., 3.)
+
+    def test_unknown_parameter_raises(self):
+        with self.assertRaises(TypeError):
+            LinearEnduranceCurve(90., m1=3.)
+        with self.assertRaises(TypeError):
+            BiLinearEnduranceCurve(90., Nl=1.0e8)
 
 
 class TestRaceTrackFilter(BaseArrayTestCase, unittest.TestCase):
@@ -360,7 +562,7 @@ class TestRaceTrackFilterReturnsClassifiedValues(unittest.TestCase):
         np.testing.assert_array_equal(ix_rtf, ix[ixz][ixr])
 
 
-class StressCorrectorTestCaseMixin(object):
+class StressCorrectorTestCaseMixin:
     @property
     def S(self):
         return np.array([10., 30., 24., 90.])
@@ -418,7 +620,7 @@ class TestMorrowMeanStressCorrector(TestWalkerMeanStressCorrector):
 
 class TestGoodmanMeanStressCorrector(TestMorrowMeanStressCorrector):
     def setUp(self):
-        super(TestGoodmanMeanStressCorrector, self).setUp()
+        super().setUp()
         self.St_est_func = [
             find_goodman_equivalent_stress(self.S, self.Sm, su)
             for su in self.s
@@ -440,6 +642,47 @@ class TestReducedCompressiveStressCorrector(TestWalkerMeanStressCorrector):
             [10., 30., 24., 85.5],
             [10., 30., 24., 90.0],
             ])
+
+
+class TestReducedCompressiveStressFullyCompressive(unittest.TestCase):
+    def setUp(self):
+        # Cycles from -110 to -10, from -100 to 0 and from -50 to 50
+        self.S = np.array([100., 100., 100.])
+        self.Sm = np.array([-60., -50., 0.])
+
+    def test_fully_compressive_range_is_reduced_by_alpha(self):
+        for alpha in [0., .3, .6, 1.0]:
+            St = find_reduced_compressive_stress(self.S, self.Sm, alpha)
+            St_true = np.array([alpha*100., alpha*100., 50. + alpha*50.])
+            np.testing.assert_allclose(St, St_true, atol=1e-12)
+
+    def test_transformed_range_is_never_negative(self):
+        St = find_reduced_compressive_stress(self.S, self.Sm, 0.)
+        self.assertTrue(np.all(St >= 0.))
+
+
+class TestReducedCompressiveStressInputTypes(unittest.TestCase):
+    # Fully tensile, crossing zero (two cycles) and fully compressive
+    S = [50, 50, 25, 25]
+    Sm = [30, 12, 0, -50]
+    St_true = [50., 44.8, 20., 15.]
+
+    def test_integer_input_is_not_truncated(self):
+        S, Sm = np.array(self.S), np.array(self.Sm)
+        St = find_reduced_compressive_stress(S, Sm, 0.6)
+        np.testing.assert_allclose(St, self.St_true)
+
+    def test_scalar_input(self):
+        for S, Sm, St_true in zip(self.S, self.Sm, self.St_true):
+            St = find_reduced_compressive_stress(S, Sm, 0.6)
+            self.assertIsInstance(St, float)
+            self.assertAlmostEqual(St_true, St)
+
+    def test_input_is_not_modified(self):
+        S, Sm = np.array([100.]), np.array([-60.])
+        find_reduced_compressive_stress(S, Sm, 0.6)
+        np.testing.assert_array_equal(S, [100.])
+        np.testing.assert_array_equal(Sm, [-60.])
 
 
 if __name__ == "__main__":

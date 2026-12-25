@@ -1,0 +1,17 @@
+cff-version: 1.2.0
+message: "If you use fatpack in your work, please cite it using these metadata."
+title: "fatpack: Fatigue analysis in Python"
+type: software
+authors:
+  - family-names: "Frøseth"
+    given-names: "Gunnstein T."
+# Concept DOI: covers all versions and resolves to the latest one.
+doi: 10.5281/zenodo.7246500
+repository-code: "https://github.com/gunnstein/fatpack"
+license: ISC
+keywords:
+  - fatigue
+  - rainflow counting
+  - endurance curve
+  - S-N curve
+  - structural engineering

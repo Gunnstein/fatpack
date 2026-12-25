@@ -10,8 +10,6 @@ based on the following resources:
     International Journal of Fatigue, 87 (2016) 167–179`
 
 """
-from __future__ import (division, print_function, absolute_import,
-                        unicode_literals)
 import numpy as np
 from math import fabs
 from .rainflow import find_reversals
