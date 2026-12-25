@@ -24,18 +24,16 @@ Note that there are two functions for finding the reversals.
     efficient than the strict version, and yields practically identical results
     if the number of load classes is set sufficiently high.
 
-The rainflow cycles are found in the order they close.
-`find_modified_rainflow_cycles` returns the same cycles in the order their
-peaks or valleys occur in the dataseries. It follows the description of
-"Modified ASTM Rainflow" for repeating histories in the NASGRO 9.1 release
-notes.
+The rainflow cycles are found in the order they close. `find_rainflow_ranges`
+can also return the cycles in the order their peaks or valleys occur in the
+dataseries. This follows the description of "Modified ASTM Rainflow" for
+repeating histories in the NASGRO 9.1 release notes.
 """
 import numpy as np
 from math import fabs
 
 __all__ = ["find_reversals", "find_rainflow_cycles", "find_rainflow_matrix",
-           "find_rainflow_ranges", "find_range_count", "concatenate_reversals",
-           "find_modified_rainflow_cycles"]
+           "find_rainflow_ranges", "find_range_count", "concatenate_reversals"]
 
 
 def get_load_classes(y, k=64):
@@ -584,10 +582,28 @@ def find_rainflow_ranges(y, k=64, return_means=False, sort_by="closing",
         If `sort_by` is not a valid option, or if no rainflow cycles are found
         in the sequence.
 
+    Notes
+    -----
+    The dataseries `y` is taken as repeating, since the residue is closed by
+    concatenating it with itself.
+
+    The starting point of a cycle may be a valley or a peak, so the valley of
+    a cycle may come before its peak.
+
+    A cycle may start near the end of `y` and close in the next repetition.
+    The starting index of such a cycle is larger than its destination index.
+
+    If `y` starts and ends at the same peak or valley, that reversal is
+    counted once and given the index at the end of `y`.
+
+    `find_reversals` places the points in load classes. The values are
+    therefore approximate, and the index may be that of a neighbouring point
+    in the same load class as the peak or valley. Use a large `k`, e.g. 2**16,
+    to find them accurately.
+
     See Also
     --------
-    find_modified_rainflow_cycles: The starting / destination points of the
-        same cycles, with notes on the order and the indices.
+    find_peak_valley_ranges: Pairs each peak with the neighbouring valley.
 
     Example
     -------
@@ -610,10 +626,40 @@ def find_rainflow_ranges(y, k=64, return_means=False, sort_by="closing",
     >>> S, Sm = fatpack.find_rainflow_ranges(
     ...     y, return_means=True, sort_by="peak")
 
+    The peak and valley of each cycle are then
+
+    >>> Smax, Smin = Sm + S/2., Sm - S/2.
+
+    The indices show where each cycle occurs. The dataseries below has an
+    underload (-50) before an overload (200)
+
+    >>> y = np.array([10., 100., -50., 200., 10., 100., 10.])
+    >>> S, indices = fatpack.find_rainflow_ranges(
+    ...     y, k=2**16, sort_by="peak", return_index=True)
+    >>> print(np.round(S))
+    [ 90. 250.  90.]
+    >>> print(indices)
+    [[6 1]
+     [3 2]
+     [4 5]]
+
+    Note that the overload is paired with the valley before it, and that the
+    first cycle starts at the end of the dataseries and closes in the next
+    repetition.
+
     """
 
-    cycles, indices = find_modified_rainflow_cycles(
-        y, k=k, sort_by=sort_by, return_index=True)
+    if sort_by not in ("peak", "valley", "closing"):
+        raise ValueError(
+            f"sort_by must be 'peak', 'valley' or 'closing', got {sort_by!r}")
+    reversals, reversals_ix = find_reversals(y, k)
+    cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
+    indices = reversals_ix[cycles_ix]
+    if sort_by != "closing":
+        starts_at_peak = cycles[:, 0] > cycles[:, 1]
+        use_start = starts_at_peak == (sort_by == "peak")
+        order = np.argsort(np.where(use_start, indices[:, 0], indices[:, 1]))
+        cycles, indices = cycles[order], indices[order]
     ranges = np.abs(cycles[:, 1] - cycles[:, 0])
     result = (ranges,)
     if return_means:
@@ -677,115 +723,6 @@ def find_rainflow_ranges_strict(y, k=64, return_means=False):
         return ranges, means
     else:
         return ranges
-
-
-def find_modified_rainflow_cycles(y, k=64, sort_by="peak", return_index=False):
-    """Return the rainflow cycles of the complete series in time order.
-
-    Finds the same cycles as `find_rainflow_ranges`, i.e. including the
-    residue, which is closed by concatenating it with itself. The dataseries
-    `y` is therefore taken as repeating. The cycles are then sorted by the
-    index of their peak or valley in `y`, instead of the order they close.
-
-    The time order of the cycles is needed by retardation models for fatigue
-    crack growth.
-
-    Arguments
-    ---------
-    y : 1darray
-        Dataseries to extract rainflow cycles from.
-    k : int
-        The number of intervals to divide the min-max range of the dataseries
-        into.
-    sort_by : str
-        The order of the cycles,
-        - "peak" sorts by the index of the peak of each cycle.
-        - "valley" sorts by the index of the valley of each cycle.
-        - "closing" keeps the order in which the cycles close, i.e. the order
-          of `find_rainflow_ranges`.
-    return_index : bool
-        Return the indices in `y` of each cycle.
-
-    Returns
-    -------
-    cycles : 2darray
-        A (Nx2)-array where the first / second column contains the
-        starting / destination point of a rainflow cycle.
-    indices : 2darray, optional
-        A (Nx2)-array of integers with the indices in `y` of the
-        starting / destination point of each cycle.
-
-    Raises
-    ------
-    ValueError
-        If `sort_by` is not a valid option, or if no rainflow cycles are found
-        in the sequence.
-
-    Notes
-    -----
-    The starting point of a cycle may be a valley or a peak, so the valley of
-    a cycle may come before its peak.
-
-    A cycle may start near the end of `y` and close in the next repetition.
-    The starting index of such a cycle is larger than its destination index.
-
-    If `y` starts and ends at the same peak or valley, that reversal is
-    counted once and given the index at the end of `y`.
-
-    `find_reversals` places the points in load classes. The values are
-    therefore approximate, and the index may be that of a neighbouring point
-    in the same load class as the peak or valley. Use a large `k`, e.g. 2**16,
-    to find them accurately.
-
-    See Also
-    --------
-    find_rainflow_ranges: Ranges and means of the same cycles.
-    find_peak_valley_cycles: Pairs each peak with the neighbouring valley.
-
-    Example
-    -------
-    >>> import fatpack
-    >>> import numpy as np
-
-    Generate a dataseries with an underload (-50) before an overload (200)
-
-    >>> y = np.array([10., 100., -50., 200., 10., 100., 10.])
-
-    The cycles and their indices in the dataseries, in the order of the peaks,
-    are then obtained by
-
-    >>> cycles, indices = fatpack.find_modified_rainflow_cycles(
-    ...     y, k=2**16, return_index=True)
-    >>> print(np.round(cycles))
-    [[ 10. 100.]
-     [200. -50.]
-     [ 10. 100.]]
-    >>> print(indices)
-    [[6 1]
-     [3 2]
-     [4 5]]
-
-    Note that the overload is paired with the valley before it, and that the
-    first cycle starts at the end of the dataseries and closes in the next
-    repetition.
-
-    """
-
-    if sort_by not in ("peak", "valley", "closing"):
-        raise ValueError(
-            f"sort_by must be 'peak', 'valley' or 'closing', got {sort_by!r}")
-    reversals, reversals_ix = find_reversals(y, k)
-    cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
-    indices = reversals_ix[cycles_ix]
-    if sort_by != "closing":
-        starts_at_peak = cycles[:, 0] > cycles[:, 1]
-        use_start = starts_at_peak == (sort_by == "peak")
-        order = np.argsort(np.where(use_start, indices[:, 0], indices[:, 1]))
-        cycles, indices = cycles[order], indices[order]
-    if return_index:
-        return cycles, indices
-    else:
-        return cycles
 
 
 def find_range_count(ranges, bins=10, weights=None):

@@ -14,7 +14,7 @@ requires Python 3.11 or later and `numpy`.
 - Rainflow cycle counting: reversals, cycles, residue handling, ranges
   and means (`find_rainflow_ranges`, `find_rainflow_cycles`, ...).
 - Cycles in time order for crack growth with load interaction
-  (`find_modified_rainflow_cycles`, `find_peak_valley_cycles`).
+  (`find_rainflow_ranges` with `sort_by`, `find_peak_valley_cycles`).
 - Rainflow matrices and range counts (`find_rainflow_matrix`,
   `find_range_count`).
 - Racetrack filtering of small cycles (`find_reversals_racetrack_filtered`).
@@ -86,8 +86,8 @@ Additional examples are found in the [examples folder](https://github.com/gunnst
 
 | Function | Pairing | Order of the cycles | Use for |
 | --- | --- | --- | --- |
-| `find_rainflow_ranges` | Rainflow | As they close by default, the largest come last | Miner's damage sum and crack growth without load interaction, where the order does not matter |
-| `find_modified_rainflow_cycles` | Rainflow, the same cycles | By the index of the peak or valley | Retardation models (e.g. Wheeler, Willenborg, Huang-Moan), which need the cycles in the order they occur |
+| `find_rainflow_ranges` | Rainflow | As they close, the largest come last | Miner's damage sum and crack growth without load interaction, where the order does not matter |
+| `find_rainflow_ranges` with `sort_by="peak"` or `"valley"` | Rainflow, the same cycles | By the index of the peak or valley | Retardation models (e.g. Wheeler, Willenborg, Huang-Moan), which need the cycles in the order they occur |
 | `find_peak_valley_cycles` | Each peak with the neighbouring valley in time | By time | Models which need each peak with the valley that follows (or precedes) it |
 
 Peak-valley counting is not a rainflow count. A small cycle within a large
@@ -95,10 +95,7 @@ range splits the large range in two, so large ranges are underestimated unless
 small cycles are filtered out first with the argument `h`. The ranges and means
 of the peak-valley cycles are given by `find_peak_valley_ranges`.
 
-The ranges and means of the rainflow cycles in time order are given by
-`find_rainflow_ranges` with `sort_by="peak"` or `sort_by="valley"`.
-
-The rainflow functions take the data series as repeating, while
+`find_rainflow_ranges` takes the data series as repeating, while
 `find_peak_valley_cycles` does not.
 
 The example below has an underload before an overload:
@@ -109,8 +106,9 @@ import fatpack
 
 y = np.array([10., 100., -50., 200., 10., 100., 10.])
 
-rainflow, rainflow_ix = fatpack.find_modified_rainflow_cycles(
-    y, k=2**16, return_index=True)
+S, Sm, rainflow_ix = fatpack.find_rainflow_ranges(
+    y, k=2**16, return_means=True, sort_by="peak", return_index=True)
+Smax, Smin = Sm + S/2., Sm - S/2.
 peak_valley, peak_valley_ix = fatpack.find_peak_valley_cycles(
     y, k=2**16, return_index=True)
 ```

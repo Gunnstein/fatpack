@@ -417,7 +417,16 @@ class CyclesTestCaseMixin:
         np.testing.assert_array_equal(func(y, k=self.k, **kwargs), cycles)
 
 
-class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
+def find_rainflow_cycles_from_ranges(y, k=64, return_index=False, **kwargs):
+    """Start and destination points from the output of `find_rainflow_ranges`"""
+    ranges, means, indices = find_rainflow_ranges(
+        y, k=k, return_means=True, return_index=True, **kwargs)
+    sign = np.sign(y[indices[:, 1]] - y[indices[:, 0]])
+    cycles = np.column_stack((means - sign*ranges/2, means + sign*ranges/2))
+    return (cycles, indices) if return_index else cycles
+
+
+class TestFindRainflowRangesTimeOrder(CyclesTestCaseMixin, unittest.TestCase):
     def check_sorted(self, y, cycles, indices):
         """`cycles` and `indices` are given in closing order"""
         cycles, indices = np.array(cycles), np.array(indices)
@@ -427,12 +436,12 @@ class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
                                 ("valley", cycles.argmin(axis=1))):
             order = (rows if column is None
                      else np.argsort(indices[rows, column]))
-            self.check(find_modified_rainflow_cycles, y, cycles[order],
+            self.check(find_rainflow_cycles_from_ranges, y, cycles[order],
                        indices[order], sort_by=sort_by)
 
     def test_simple(self):
         y = [0, 50, 10, 100, 30, 80, 0]
-        func = find_modified_rainflow_cycles
+        func = find_rainflow_cycles_from_ranges
         self.check(func, y, [[50, 10], [30, 80], [100, 0]],
                    [[1, 2], [4, 5], [3, 6]], sort_by="closing")
         self.check(func, y, [[50, 10], [100, 0], [30, 80]],
@@ -442,7 +451,7 @@ class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
 
     def test_underload_before_overload(self):
         y = [10, 100, -50, 200, 10, 100, 10]
-        func = find_modified_rainflow_cycles
+        func = find_rainflow_cycles_from_ranges
         self.check(func, y, [[10, 100], [10, 100], [200, -50]],
                    [[4, 5], [6, 1], [3, 2]], sort_by="closing")
         self.check(func, y, [[10, 100], [200, -50], [10, 100]],
@@ -452,17 +461,11 @@ class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
 
     def test_small_ripple(self):
         y = [0, 100, 60, 70, 0, 100, 0]
-        func = find_modified_rainflow_cycles
+        func = find_rainflow_cycles_from_ranges
         self.check(func, y, [[60, 70], [100, 0], [100, 0]],
                    [[2, 3], [1, 4], [5, 6]], sort_by="closing")
         self.check(func, y, [[100, 0], [60, 70], [100, 0]],
                    [[1, 4], [2, 3], [5, 6]], sort_by="peak")
-
-    def test_default_sorts_by_peak(self):
-        y = np.array([0., 50., 10., 100., 30., 80., 0.])
-        np.testing.assert_array_equal(
-            find_modified_rainflow_cycles(y),
-            find_modified_rainflow_cycles(y, sort_by="peak"))
 
     def test_starts_and_ends_at_peak(self):
         self.check_sorted([100, 0, 50, 20, 100],
@@ -509,10 +512,8 @@ class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
         ranges, means = find_rainflow_ranges(y, k=k, return_means=True)
         rows = {}
         for sort_by in ("closing", "peak", "valley"):
-            cycles, indices = find_modified_rainflow_cycles(
+            cycles, indices = find_rainflow_cycles_from_ranges(
                 y, k=k, sort_by=sort_by, return_index=True)
-            np.testing.assert_array_equal(
-                cycles, find_modified_rainflow_cycles(y, k=k, sort_by=sort_by))
             # The indices point to the cycles, and are used at most once
             np.testing.assert_allclose(y[indices], cycles,
                                        atol=0.51*np.ptp(y)/k)
@@ -520,24 +521,16 @@ class TestFindModifiedRainflowCycles(CyclesTestCaseMixin, unittest.TestCase):
             peak_or_valley = {"peak": cycles.argmax(axis=1),
                               "valley": cycles.argmin(axis=1)}
             if sort_by == "closing":
-                np.testing.assert_array_equal(
+                np.testing.assert_allclose(
                     np.abs(cycles[:, 1] - cycles[:, 0]), ranges)
-                np.testing.assert_array_equal(cycles.mean(axis=1), means)
+                np.testing.assert_allclose(cycles.mean(axis=1), means,
+                                           atol=1e-12)
             else:
                 ix = indices[np.arange(len(indices)), peak_or_valley[sort_by]]
                 self.assertTrue(np.all(np.diff(ix) > 0))
             rows[sort_by] = sorted(map(tuple, np.hstack((cycles, indices))))
         self.assertEqual(rows["peak"], rows["closing"])
         self.assertEqual(rows["valley"], rows["closing"])
-
-    def test_invalid_sort_by(self):
-        with self.assertRaises(ValueError):
-            find_modified_rainflow_cycles(np.array([0., 1., 0.]),
-                                          sort_by="range")
-
-    def test_no_cycles(self):
-        with self.assertRaisesRegex(ValueError, "Could not find any cycles"):
-            find_modified_rainflow_cycles(np.array([5., 5., 5.]))
 
 
 class TestFindPeakValleyCycles(CyclesTestCaseMixin, unittest.TestCase):

@@ -74,7 +74,7 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
     See Also
     --------
     find_peak_valley_ranges: Ranges and means of the same cycles.
-    find_modified_rainflow_cycles: Rainflow cycles in time order.
+    find_rainflow_ranges: Ranges and means by rainflow counting.
     find_reversals_racetrack_filtered: The filter applied if `h` > 0.
 
     Example
