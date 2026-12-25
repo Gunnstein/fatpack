@@ -189,7 +189,7 @@ def _find_load_classes(y, Y):
     return classes
 
 
-def find_reversals(y, k=2**12, ymin=None, ymax=None):
+def find_reversals(y, k=5000, ymin=None, ymax=None):
     """Return reversals (peaks and valleys) and indices of reversals in `y`.
 
     The data points in the dataseries `y` are classified into `k` constant
@@ -573,7 +573,7 @@ def find_rainflow_matrix(data_array, rowbins, colbins, counts=None,
         return mat
 
 
-def find_rainflow_ranges(y, k=2**12, return_means=False, sort_by="closing",
+def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
                          return_index=False):
     """Returns the ranges of the complete series (incl. residue)
 

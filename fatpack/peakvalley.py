@@ -12,7 +12,7 @@ from .racetrack import find_reversals_racetrack_filtered
 __all__ = ["find_peak_valley_cycles", "find_peak_valley_ranges"]
 
 
-def find_peak_valley_cycles(y, k=2**12, h=0.0, start="peak",
+def find_peak_valley_cycles(y, k=5000, h=0.0, start="peak",
                             return_index=False):
     """Return cycles of successive peaks and valleys in time order.
 
@@ -149,7 +149,7 @@ def find_peak_valley_cycles(y, k=2**12, h=0.0, start="peak",
         return reversals[pairs]
 
 
-def find_peak_valley_ranges(y, k=2**12, h=0.0, start="peak",
+def find_peak_valley_ranges(y, k=5000, h=0.0, start="peak",
                             return_means=False):
     """Return the ranges of successive peaks and valleys in time order.
 

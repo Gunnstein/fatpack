@@ -73,7 +73,7 @@ def racetrack_filter(reversals, h):
     return y[ix], ix
 
 
-def find_reversals_racetrack_filtered(y, h, k=2**12):
+def find_reversals_racetrack_filtered(y, h, k=5000):
     """Return racetrack filtered reversals and indices in `y`.
 
     The data points in the dataseries `y` are classified into `k`

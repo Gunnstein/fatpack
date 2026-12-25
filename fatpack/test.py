@@ -279,7 +279,7 @@ class TestDefaultNumberOfLoadClasses(unittest.TestCase):
                      find_peak_valley_cycles, find_peak_valley_ranges):
             with self.subTest(func=func.__name__):
                 k = inspect.signature(func).parameters["k"].default
-                self.assertEqual(k, 2**12)
+                self.assertEqual(k, 5000)
 
 
 class TestFindReversalsReference(unittest.TestCase):
