@@ -234,7 +234,9 @@ class LinearEnduranceCurve(AbstractEnduranceCurve):
 
     @ensure_array
     def get_endurance(self, S):
-        return self.Nc * (self.Sc / S) ** self.m
+        # A stress range of zero gives infinite endurance, i.e. no damage
+        with np.errstate(divide="ignore"):
+            return self.Nc * (self.Sc / S) ** self.m
 
     @ensure_array
     def get_stress(self, N):

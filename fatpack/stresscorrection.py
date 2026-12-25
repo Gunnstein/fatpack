@@ -260,21 +260,29 @@ def find_goodman_equivalent_stress(S, Sm, su):
 def find_reduced_compressive_stress(S, Sm, alpha):
     """Direct compressive stress correction for fatigue life analysis.
 
-    Compressive stress correction reduces the compressive part of the
-    stress range by a factor (alpha).
+    Compressive stress correction multiplies the compressive part of the
+    stress range by a factor (alpha), while the tensile part is kept
+    unchanged. With Smax = Sm + S/2 and Smin = Sm - S/2, the transformed
+    stress range St is
+
+        St = S                     if Smin >= 0        (fully tensile)
+        St = Smax - alpha*Smin     if Smin < 0 < Smax  (crosses zero)
+        St = alpha*S               if Smax <= 0        (fully compressive)
 
     Arguments
     ---------
-    S : 1darray
+    S : float or 1darray
         Stress ranges
-    Sm : 1darray
+    Sm : float or 1darray
         Mean stress of stress ranges
     alpha : float
-        Reduction factor for the compressive part of stress range.
+        Fraction of the compressive part of the stress range that is
+        kept, i.e. alpha=1 gives no reduction and alpha=0 removes the
+        compressive part entirely.
 
     Returns
     -------
-    1darray
+    float or 1darray
         Transformed stress range with reduced compressive stress of
         original stress range.
 
@@ -293,8 +301,8 @@ def find_reduced_compressive_stress(S, Sm, alpha):
 
     >>> S, Sm = fatpack.find_rainflow_ranges(y, return_means=True, k=256)
 
-    Now, we can determine the equivalent zero mean stress range assuming
-    reduction factor of 60 %
+    Now, we can determine the transformed stress range when 60 % of the
+    compressive part of the stress range is kept
 
     >>> St = fatpack.find_reduced_compressive_stress(S, Sm, 0.6)
 
@@ -305,14 +313,13 @@ def find_reduced_compressive_stress(S, Sm, alpha):
     >>> Dcorr = curve.find_miner_sum(St)
 
     """
-    St = S.copy()
+    S = np.asarray(S, dtype=float)
+    Sm = np.asarray(Sm, dtype=float)
     Sa = S/2
-    mask = Sm<Sa
-    St[mask] = (1-alpha)*Sm[mask] + (1+alpha)*Sa[mask]
+    St = np.where(Sm<Sa, (1-alpha)*Sm + (1+alpha)*Sa, S)
     # The whole range is compressive when the maximum stress is not tensile
-    mask = Sm<=-Sa
-    St[mask] = alpha*S[mask]
-    return St
+    St = np.where(Sm<=-Sa, alpha*S, St)
+    return St[()]  # Returns a scalar for scalar input
 
 
 if __name__ == '__main__':
