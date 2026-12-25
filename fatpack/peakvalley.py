@@ -9,7 +9,7 @@ import numpy as np
 from .rainflow import find_reversals
 from .racetrack import find_reversals_racetrack_filtered
 
-__all__ = ["find_peak_valley_cycles"]
+__all__ = ["find_peak_valley_cycles", "find_peak_valley_ranges"]
 
 
 def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
@@ -73,6 +73,7 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
 
     See Also
     --------
+    find_peak_valley_ranges: Ranges and means of the same cycles.
     find_modified_rainflow_cycles: Rainflow cycles in time order.
     find_reversals_racetrack_filtered: The filter applied if `h` > 0.
 
@@ -141,6 +142,77 @@ def find_peak_valley_cycles(y, k=64, h=0.0, start="peak", return_index=False):
         return reversals[pairs], reversals_ix[pairs]
     else:
         return reversals[pairs]
+
+
+def find_peak_valley_ranges(y, k=64, h=0.0, start="peak", return_means=False):
+    """Return the ranges of successive peaks and valleys in time order.
+
+    Returns the ranges of the cycles found by `find_peak_valley_cycles`.
+
+    This is not a rainflow count, and large ranges are underestimated if small
+    cycles are not filtered out with `h`, see `find_peak_valley_cycles`.
+
+    Arguments
+    ---------
+    y : 1darray
+        Dataseries to extract ranges from.
+    k : int
+        The number of intervals to divide the min-max range of the dataseries
+        into.
+    h : float
+        Racetrack width, cycles with range lower than width are filtered out
+        before pairing. No filter is applied if `h` is zero.
+    start : str
+        The starting point of the cycles,
+        - "peak" pairs each peak with the valley that follows it.
+        - "valley" pairs each valley with the peak that follows it.
+    return_means : bool
+        Return mean for each range.
+
+    Returns
+    -------
+    ranges : 1darray
+        The ranges of the cycles in the dataseries.
+    means : 1darray, optional
+        The mean values for each range.
+
+    Raises
+    ------
+    ValueError
+        If `h` is negative, `start` is not a valid option, or if no cycles are
+        found in the sequence.
+
+    See Also
+    --------
+    find_peak_valley_cycles: The cycles and their indices in `y`.
+    find_rainflow_ranges: Ranges and means by rainflow counting.
+
+    Example
+    -------
+    >>> import fatpack
+    >>> import numpy as np
+
+    Generate a dataseries with an underload (-50) before an overload (200)
+
+    >>> y = np.array([10., 100., -50., 200., 10., 100., 10.])
+
+    The ranges S and the corresponding mean values Sm are then obtained by
+
+    >>> S, Sm = fatpack.find_peak_valley_ranges(y, k=2**16, return_means=True)
+    >>> print(np.round(S))
+    [150. 190.  90.]
+    >>> print(np.round(Sm))
+    [ 25. 105.  55.]
+
+    """
+
+    cycles = find_peak_valley_cycles(y, k=k, h=h, start=start)
+    ranges = np.abs(cycles[:, 1] - cycles[:, 0])
+    if return_means:
+        means = 0.5 * (cycles[:, 0] + cycles[:, 1])
+        return ranges, means
+    else:
+        return ranges
 
 
 if __name__ == "__main__":

@@ -557,6 +557,34 @@ class TestFindPeakValleyCycles(CyclesTestCaseMixin, unittest.TestCase):
             find_peak_valley_cycles(np.array([0., 1., 0.]), h=10.)
 
 
+class TestFindPeakValleyRanges(unittest.TestCase):
+    def check(self, y, ranges_true, means_true, **kwargs):
+        y, k = np.array(y, dtype=float), 2**16
+        ranges, means = find_peak_valley_ranges(
+            y, k=k, return_means=True, **kwargs)
+        atol = np.ptp(y)/k
+        np.testing.assert_allclose(ranges, ranges_true, atol=atol)
+        np.testing.assert_allclose(means, means_true, atol=atol)
+        np.testing.assert_array_equal(
+            find_peak_valley_ranges(y, k=k, **kwargs), ranges)
+
+    def test_start(self):
+        y = [0, 50, 10, 100, 30, 80, 0]
+        self.check(y, [40, 70, 80], [30, 65, 40])
+        self.check(y, [50, 90, 50], [25, 55, 55], start="valley")
+
+    def test_small_ripple(self):
+        y = [0, 100, 60, 70, 0, 100, 0]
+        self.check(y, [40, 70, 100], [80, 35, 50])
+        self.check(y, [100, 100], [50, 50], h=20)
+
+    def test_errors(self):
+        for y, kwargs in (([5., 5., 5.], {}), ([0., 1., 0.], dict(h=-1.)),
+                          ([0., 1., 0.], dict(start="closing"))):
+            with self.assertRaises(ValueError):
+                find_peak_valley_ranges(np.array(y), **kwargs)
+
+
 class TestLinearEnduranceCurve(unittest.TestCase):
     def setUp(self):
         self.m_true = 3.0

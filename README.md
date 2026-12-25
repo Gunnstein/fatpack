@@ -92,7 +92,8 @@ Additional examples are found in the [examples folder](https://github.com/gunnst
 
 Peak-valley counting is not a rainflow count. A small cycle within a large
 range splits the large range in two, so large ranges are underestimated unless
-small cycles are filtered out first with the argument `h`.
+small cycles are filtered out first with the argument `h`. The ranges and means
+of the peak-valley cycles are given by `find_peak_valley_ranges`.
 
 The rainflow functions take the data series as repeating, while
 `find_peak_valley_cycles` does not.
