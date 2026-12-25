@@ -309,6 +309,9 @@ def find_reduced_compressive_stress(S, Sm, alpha):
     Sa = S/2
     mask = Sm<Sa
     St[mask] = (1-alpha)*Sm[mask] + (1+alpha)*Sa[mask]
+    # The whole range is compressive when the maximum stress is not tensile
+    mask = Sm<=-Sa
+    St[mask] = alpha*S[mask]
     return St
 
 
