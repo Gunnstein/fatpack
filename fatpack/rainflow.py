@@ -30,7 +30,8 @@ dataseries. This follows the description of "Modified ASTM Rainflow" for
 repeating histories in the NASGRO 9.1 release notes.
 """
 import numpy as np
-from math import fabs
+from math import fabs, isfinite
+from operator import index
 
 __all__ = ["find_reversals", "find_rainflow_cycles", "find_rainflow_matrix",
            "find_rainflow_ranges", "find_range_count", "concatenate_reversals"]
@@ -148,6 +149,44 @@ def find_reversals_strict(y, k=64, ymin=None, ymax=None):
     return y[revix], np.array(revix)
 
 
+# Number of points `_find_load_classes` classifies at a time.
+_BLOCK_SIZE = 2**16
+
+
+def _find_load_classes(y, Y):
+    """Return the load class of each point in `y`.
+
+    Equal to `np.digitize(y, Y) - 1`, but faster since the boundaries `Y` are
+    evenly spaced. Points outside the boundaries are placed in class -1 or
+    `Y.size - 1`. Load classes too narrow to tell apart are merged.
+    """
+    n = Y.size - 1
+    width = (Y[-1] - Y[0]) / n
+    resolution = np.finfo(np.float64).eps * max(abs(Y[0]), abs(Y[-1]))
+    if not width > 16. * resolution or n >= 2**31 - 2:
+        # The boundaries are not evenly spaced, or even sorted, due to rounding.
+        classes = np.digitize(y, np.maximum.accumulate(Y)) - 1
+        midpoints = Y[0] + (Y[1]-Y[0])/2. + classes * (Y[1]-Y[0])
+        _, first, inverse = np.unique(
+            midpoints, return_index=True, return_inverse=True)
+        return classes[first][inverse]
+
+    upper = np.append(Y[1:], np.inf)
+    # Entry -1 is the upper boundary of the points below `Y[0]`.
+    upper = np.append(upper, Y[0])
+    classes = np.empty(y.size, dtype=np.int32)
+    for start in range(0, y.size, _BLOCK_SIZE):
+        yb = np.asarray(y[start:start+_BLOCK_SIZE], dtype=np.float64)
+        with np.errstate(over="ignore"):
+            position = (yb - Y[0]) / width
+        c = np.clip(position, 0, n, out=position).astype(np.int32)
+        # Rounding may place points close to a boundary one class off.
+        c -= yb < Y[c]
+        c += yb >= upper[c]
+        classes[start:start+_BLOCK_SIZE] = c
+    return classes
+
+
 def find_reversals(y, k=64, ymin=None, ymax=None):
     """Return reversals (peaks and valleys) and indices of reversals in `y`.
 
@@ -163,9 +202,9 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
         The number of intervals to divide the min-max range of the dataseries
         into.
     ymin : float
-        min value of data series
-    ymin : float
-        max value of data series
+        min value of data series, found from `y` if not given.
+    ymax : float
+        max value of data series, found from `y` if not given.
 
     Returns
     -------
@@ -174,6 +213,17 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
     indices : 1darray
         The indices of the initial data series `y` which corresponds to the
         reversals.
+
+    Both arrays are empty if `y` is empty or never changes load class.
+
+    Raises
+    ------
+    ValueError
+        If `y` is not one-dimensional, contains NaN, infinite or masked
+        values, if `k` is lower than 1, or if `ymin` and `ymax` are not finite
+        or `ymin` is larger than `ymax`.
+    TypeError
+        If `y` is not real numbers or `k` is not an integer.
 
     Example
     -------
@@ -191,32 +241,50 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
 
     """
 
+    if np.ma.is_masked(y):
+        raise ValueError("y contains masked values")
+    y = np.asarray(y)
+    if y.dtype.kind == "O":
+        y = y.astype(np.float64)
+    if y.dtype.kind not in "biuf":
+        raise TypeError(f"y must be real numbers, got dtype {y.dtype}")
+    if y.ndim != 1:
+        raise ValueError(f"y must be one-dimensional, got shape {y.shape}")
+    k = index(k)
+    if k < 1:
+        raise ValueError(f"k must be 1 or larger, got {k}")
+    if y.size == 0:
+        return np.array([]), np.array([], dtype=int)
+
+    # Python floats avoid overflow and loss of precision if `y` has a small
+    # data type, e.g. int16 or float32. NaN carries through to min and max.
+    y_lower, y_upper = float(y.min()), float(y.max())
+    if not (isfinite(y_lower) and isfinite(y_upper)):
+        raise ValueError("y contains NaN or infinite values")
+    ymin = y_lower if ymin is None else float(ymin)
+    ymax = y_upper if ymax is None else float(ymax)
+    if not (isfinite(ymax - ymin) and ymin <= ymax):
+        raise ValueError("ymin and ymax must be finite with ymin <= ymax, "
+                         f"got {ymin!r} and {ymax!r}")
+
     Y = get_load_class_boundaries(y, k, ymin=ymin, ymax=ymax)
     dY = Y[1] - Y[0]
-
-    # Classifying points into levels
-    i = np.digitize(y, Y)
-    z = Y[0] + dY/2. + (i-1) * dY
+    classes = _find_load_classes(y, Y)
 
     # Find successive datapoints in each class
-    dz = z[1:]-z[:-1]
-    ix = np.argwhere(dz != 0.).ravel()
+    ix = np.flatnonzero(classes[1:] != classes[:-1])
     if ix.size == 0:
         # The dataseries never changes load class, i.e no reversals.
         return np.array([]), np.array([], dtype=int)
-    ix = np.append(ix, (ix[-1]+1))
-    dz1, dz2 = np.diff(z[ix][:-1]), np.diff(z[ix][1:])
-    dz = dz1 * dz2
-    revix = ix[np.argwhere(dz < 0.).ravel()+1]
-    revix = np.insert(revix, (0), ix[0])
-    if revix.size < 2:
-        # No interior turning point was found, i.e the dataseries is
-        # monotonic (in the classified sense), so the final point is the
-        # other reversal.
-        revix = np.append(revix, ix[-1])
-    elif (z[revix[-1]] - z[revix[-2]])*(z[ix[-1]] - z[revix[-1]]) < 0.:
-        revix = np.append(revix, ix[-1])
-    return z[revix], np.array(revix)
+    ix = np.append(ix, ix[-1]+1)
+
+    # The turning points are where the direction changes, the first and last
+    # points are always reversals.
+    c = classes[ix]
+    rising = c[1:] > c[:-1]
+    turns = np.flatnonzero(rising[1:] != rising[:-1]) + 1
+    revix = np.concatenate((ix[:1], ix[turns], ix[-1:]))
+    return Y[0] + dY/2. + classes[revix] * dY, revix
 
 
 def _find_join(reversals1, reversals2):

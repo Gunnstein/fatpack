@@ -271,6 +271,111 @@ class TestFindReversals(unittest.TestCase):
         np.testing.assert_allclose(self.reversal_est, self.reversal_true)
 
 
+class TestFindReversalsRobust(unittest.TestCase):
+    @staticmethod
+    def reference(y, k=64, ymin=None, ymax=None):
+        """Direct implementation, classifies with `np.digitize`."""
+        Y = get_load_class_boundaries(y, k, ymin=ymin, ymax=ymax)
+        dY = Y[1] - Y[0]
+        z = Y[0] + dY/2. + (np.digitize(y, Y) - 1) * dY
+        ix = np.flatnonzero(np.diff(z))
+        if ix.size == 0:
+            return np.array([]), np.array([], dtype=int)
+        ix = np.append(ix, ix[-1]+1)
+        s = np.sign(np.diff(z[ix]))
+        ix = ix[np.r_[True, s[1:] != s[:-1], True]]
+        return z[ix], ix
+
+    def assert_equals_reference(self, y, **kwargs):
+        rev, ix = find_reversals(y, **kwargs)
+        rev_true, ix_true = self.reference(y, **kwargs)
+        np.testing.assert_array_equal(ix, ix_true)
+        np.testing.assert_array_equal(rev, rev_true)
+
+    def test_matches_digitize(self):
+        rng = np.random.default_rng(10)
+        y = rng.normal(size=2000) * 10.
+        series = {
+            "random": y,
+            "on boundaries": np.round(y, 1),
+            "integers": rng.integers(-9, 9, 2000),
+            "walk": np.cumsum(y),
+            "offset": y + 1e9,
+            "longer than block": rng.normal(size=2**16 + 1),
+        }
+        for name, yi in series.items():
+            for k in (1, 10, 64, 1000, 2**16):
+                with self.subTest(series=name, k=k):
+                    self.assert_equals_reference(yi, k=k)
+
+    def test_points_outside_limits(self):
+        y = np.random.default_rng(10).normal(size=500) * 10.
+        self.assert_equals_reference(y, ymin=-5., ymax=5.)
+        self.assert_equals_reference(y, ymin=-500., ymax=500.)
+
+    def test_non_finite_values_raise(self):
+        for value in (np.nan, np.inf, -np.inf):
+            for limits in ({}, dict(ymin=-2., ymax=2.)):
+                with self.subTest(value=value, limits=limits):
+                    with self.assertRaisesRegex(ValueError, "NaN or inf"):
+                        find_reversals(np.array([0., 1., value, 1.]), **limits)
+
+    def test_invalid_arguments_raise(self):
+        y = np.array([0., 1., 0.])
+        for args, kwargs, error in (
+                ((y, 0), {}, ValueError),
+                ((y, -1), {}, ValueError),
+                ((y, 8.), {}, TypeError),
+                ((y.reshape(1, 3),), {}, ValueError),
+                ((y + 0j,), {}, TypeError),
+                ((np.ma.masked_greater(y, 0.5),), {}, ValueError),
+                ((y,), dict(ymin=1., ymax=0.), ValueError),
+                ((y,), dict(ymin=np.nan), ValueError)):
+            with self.subTest(args=args, kwargs=kwargs):
+                with self.assertRaises(error):
+                    find_reversals(*args, **kwargs)
+
+    def test_empty_and_single_point(self):
+        for y in ([], [1.]):
+            rev, ix = find_reversals(np.array(y))
+            self.assertEqual((rev.size, ix.size), (0, 0))
+
+    def test_list_input(self):
+        rev, ix = find_reversals([0, 3, 1, 2])
+        np.testing.assert_allclose(rev, [0., 3., 1., 2.], atol=0.05)
+        np.testing.assert_array_equal(ix, [0, 1, 2, 3])
+
+    def test_small_dtypes_match_float64(self):
+        rng = np.random.default_rng(10)
+        y = rng.normal(size=500) * 40.
+        for dtype in ("int8", "int16", "float16", "float32"):
+            scale = 200. if dtype == "int16" else 1.
+            yi = np.clip(y * scale, -32000, 32000)
+            yi = (np.clip(yi, -128, 127) if dtype == "int8" else yi)
+            yi = yi.astype(dtype)
+            for k in (64, 2**16):
+                with self.subTest(dtype=dtype, k=k):
+                    rev, ix = find_reversals(yi, k=k)
+                    rev_true, ix_true = find_reversals(yi.astype(float), k=k)
+                    np.testing.assert_array_equal(ix, ix_true)
+                    np.testing.assert_array_equal(rev, rev_true)
+
+    def test_variation_close_to_rounding_error(self):
+        rng = np.random.default_rng(10)
+        for size in (1, 2, 5, 40):
+            y = 1e16 + 2. * rng.integers(0, size + 1, 200)
+            for k in (1, 10, 64):
+                with self.subTest(size=size, k=k):
+                    rev, _ = find_reversals(y, k=k)
+                    d = np.diff(rev)
+                    self.assertTrue(np.all(d != 0.))
+                    self.assertTrue(np.all((d[1:] > 0.) != (d[:-1] > 0.)))
+
+    def test_very_small_values(self):
+        rev, ix = find_reversals(np.array([0., 1., 0., 1., 0.]) * 1e-300)
+        np.testing.assert_array_equal(ix, np.arange(5))
+
+
 class TestFindReversalsNoVariation(unittest.TestCase):
     """Regression tests for GH issue #14: `find_reversals` (and the
     strict variant) used to raise IndexError on a dataseries with no
