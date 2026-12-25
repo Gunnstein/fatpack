@@ -23,12 +23,19 @@ Note that there are two functions for finding the reversals.
     which lies on the boundary to the lower load class. This function is more
     efficient than the strict version, and yields practically identical results
     if the number of load classes is set sufficiently high.
+
+The rainflow cycles are found in the order they close.
+`find_modified_rainflow_cycles` returns the same cycles in the order their
+peaks or valleys occur in the dataseries. It follows the description of
+"Modified ASTM Rainflow" for repeating histories in the NASGRO 9.1 release
+notes.
 """
 import numpy as np
 from math import fabs
 
 __all__ = ["find_reversals", "find_rainflow_cycles", "find_rainflow_matrix",
-           "find_rainflow_ranges", "find_range_count", "concatenate_reversals"]
+           "find_rainflow_ranges", "find_range_count", "concatenate_reversals",
+           "find_modified_rainflow_cycles"]
 
 
 def get_load_classes(y, k=64):
@@ -214,6 +221,30 @@ def find_reversals(y, k=64, ymin=None, ymax=None):
     return z[revix], np.array(revix)
 
 
+def _find_join(reversals1, reversals2):
+    """Return the slices of two reversal series to keep when joining them.
+
+    See `concatenate_reversals` for the arguments and the error raised.
+    """
+    R1, R2 = reversals1, reversals2
+    dRstart, dRend, dRjoin = R2[1] - R2[0], R1[-1] - R1[-2], R2[0] - R1[-1]
+    t1, t2 = dRend*dRstart, dRend*dRjoin
+    if (t1 > 0) and (t2 < 0):
+        return slice(None), slice(None)
+    elif (t1 > 0) and (t2 >= 0):
+        return slice(None, -1), slice(1, None)
+    elif (t1 < 0) and (t2 >= 0):
+        # Join continues in the direction of the end of R1: R1[-1] is not
+        # a reversal.
+        return slice(None, -1), slice(None)
+    elif (t1 < 0) and (t2 < 0):
+        # Join turns: R2[0] is not a reversal.
+        return slice(None), slice(1, None)
+    else:
+        raise ValueError(
+            "Input must be reversals, end/start value of reversals1/reversals2 repeated.")
+
+
 def concatenate_reversals(reversals1, reversals2):
     """Concatenate two reversal series.
 
@@ -261,33 +292,19 @@ def concatenate_reversals(reversals1, reversals2):
 
     """
 
-    R1, R2 = reversals1, reversals2
-    dRstart, dRend, dRjoin = R2[1] - R2[0], R1[-1] - R1[-2], R2[0] - R1[-1]
-    t1, t2 = dRend*dRstart, dRend*dRjoin
-    if (t1 > 0) and (t2 < 0):
-        result = (R1, R2)
-    elif (t1 > 0) and (t2 >= 0):
-        result = (R1[:-1], R2[1:])
-    elif (t1 < 0) and (t2 >= 0):
-        # Join continues in the direction of the end of R1: R1[-1] is not
-        # a reversal.
-        result = (R1[:-1], R2)
-    elif (t1 < 0) and (t2 < 0):
-        # Join turns: R2[0] is not a reversal.
-        result = (R1, R2[1:])
-    else:
-        raise ValueError(
-            "Input must be reversals, end/start value of reversals1/reversals2 repeated.")
-    return np.concatenate(result)
+    keep1, keep2 = _find_join(reversals1, reversals2)
+    return np.concatenate((reversals1[keep1], reversals2[keep2]))
 
 
-def find_rainflow_cycles(reversals):
+def find_rainflow_cycles(reversals, return_index=False):
     """Return the rainflow cycles and residue from a sequence of reversals.
 
     Arguments
     ---------
     reversals : 1darray
         An 1D-array of reversals.
+    return_index : bool
+        Return the positions in `reversals` of the cycles and the residue.
 
     Returns
     -------
@@ -297,6 +314,11 @@ def find_rainflow_cycles(reversals):
     residue : 1darray
         The residue of the reversal series after one pass of the rainflow
         algorithm.
+    cycle_indices : 2darray, optional
+        A (Nx2)-array of integers with the positions in `reversals` of the
+        starting / destination point of each rainflow cycle.
+    residue_indices : 1darray, optional
+        The positions in `reversals` of the residue.
 
     Example
     -------
@@ -331,25 +353,85 @@ def find_rainflow_cycles(reversals):
 
     >>> rainflow_cycles = np.concatenate((cyc_1, cyc_res))
 
+    The positions of the cycles and the residue in the reversals are returned by
+
+    >>> cyc_1, res, cix, rix = fatpack.find_rainflow_cycles(
+    ...     rev_1, return_index=True)
+
+    which gives the indices of the cycles in the dataseries by
+
+    >>> cycle_indices_in_y = ix1[cix]
+
     """
 
+    # The cycles are collected in flat lists, start and destination point in
+    # turn, which is faster than a list of pairs.
     result = []
     residue = []
+    result_ix = []
+    residue_ix = []
     len_residue = 0
-    for reversal in reversals:
-        residue += [reversal]
+    for n, reversal in enumerate(reversals):
+        residue.append(reversal)
+        residue_ix.append(n)
         len_residue += 1
         while len_residue >= 4:
             S0, S1, S2, S3 = residue[-4], residue[-3], residue[-2], residue[-1]
             dS1, dS2, dS3 = fabs(S1-S0), fabs(S2-S1), fabs(S3-S2)
             if (dS2 <= dS1) and (dS2 <= dS3):
-                result += [[S1, S2]]
-                del residue[-3]
-                del residue[-2]
+                result += [S1, S2]
+                result_ix += residue_ix[-3:-1]
+                del residue[-3:-1]
+                del residue_ix[-3:-1]
                 len_residue -= 2
             else:
                 break
-    return np.array(result), np.array(residue)
+    cycles, residue = np.array(result), np.array(residue)
+    if len(result) > 0:
+        cycles = cycles.reshape(-1, 2)
+    if return_index:
+        return (cycles, residue,
+                np.array(result_ix, dtype=int).reshape(-1, 2),
+                np.array(residue_ix, dtype=int))
+    else:
+        return cycles, residue
+
+
+def _find_rainflow_cycles_repeating(reversals):
+    """Return the cycles of a repeating reversal series (incl. residue).
+
+    The cycles of the first pass of the rainflow algorithm are followed by the
+    cycles found by concatenating the residue with itself and applying the
+    algorithm a second time.
+
+    Returns the cycles and their positions in `reversals`, both (Nx2)-arrays.
+    Raises ValueError if no cycles are found.
+    """
+    cycles, residue, cycles_ix, residue_ix = find_rainflow_cycles(
+        reversals, return_index=True)
+    if len(residue) >= 2:
+        # `concatenate_reversals` requires at least two points in each
+        # sequence; a shorter residue (0 or 1 points) cannot contain any
+        # cycle once closed on itself.
+        keep1, keep2 = _find_join(residue, residue)
+        # Positions in `reversals` of the points in the concatenated residue,
+        # points in the second copy map back to their original position.
+        end_ix, start_ix = residue_ix[keep1], residue_ix[keep2]
+        if (len(end_ix) < len(start_ix)) and (residue[0] == residue[-1]):
+            # The end and start point are the same reversal of the repeating
+            # series. It first occurs at the end of the first copy.
+            start_ix = np.append(residue_ix[-1], start_ix[1:])
+        joined_ix = np.concatenate((end_ix, start_ix))
+        cycles_open, _, cycles_open_ix, _ = find_rainflow_cycles(
+            concatenate_reversals(residue, residue), return_index=True)
+        if len(cycles_open) and len(cycles):
+            cycles = np.concatenate((cycles, cycles_open))
+        elif len(cycles_open):
+            cycles = cycles_open
+        cycles_ix = np.concatenate((cycles_ix, joined_ix[cycles_open_ix]))
+    if len(cycles) == 0:
+        raise ValueError("Could not find any cycles in sequence")
+    return cycles, cycles_ix
 
 
 def find_rainflow_matrix(data_array, rowbins, colbins, counts=None, 
@@ -511,26 +593,7 @@ def find_rainflow_ranges(y, k=64, return_means=False):
     """
 
     reversals, _ = find_reversals(y, k)
-    cycles_firstpass, residue = find_rainflow_cycles(reversals)
-    found_cycles_firstpass = len(cycles_firstpass.shape) == 2
-    if len(residue) >= 2:
-        # `concatenate_reversals` requires at least two points in each
-        # sequence; a shorter residue (0 or 1 points) cannot contain any
-        # cycle once closed on itself.
-        processed_residue = concatenate_reversals(residue, residue)
-        cycles_open_sequence, _ = find_rainflow_cycles(processed_residue)
-        found_cycles_open_sequence = len(cycles_open_sequence.shape) == 2
-    else:
-        cycles_open_sequence = np.array([])
-        found_cycles_open_sequence = False
-    if found_cycles_firstpass and found_cycles_open_sequence:
-        cycles = np.concatenate((cycles_firstpass, cycles_open_sequence))
-    elif found_cycles_firstpass:
-        cycles = cycles_firstpass
-    elif found_cycles_open_sequence:
-        cycles = cycles_open_sequence
-    else:
-        raise ValueError("Could not find any cycles in sequence")
+    cycles, _ = _find_rainflow_cycles_repeating(reversals)
     ranges = np.abs(cycles[:, 1] - cycles[:, 0])
     if return_means:
         means = 0.5 * (cycles[:, 0] + cycles[:, 1])
@@ -585,32 +648,122 @@ def find_rainflow_ranges_strict(y, k=64, return_means=False):
     """
 
     reversals, _ = find_reversals_strict(y, k)
-    cycles_firstpass, residue = find_rainflow_cycles(reversals)
-    found_cycles_firstpass = len(cycles_firstpass.shape) == 2
-    if len(residue) >= 2:
-        # `concatenate_reversals` requires at least two points in each
-        # sequence; a shorter residue (0 or 1 points) cannot contain any
-        # cycle once closed on itself.
-        processed_residue = concatenate_reversals(residue, residue)
-        cycles_open_sequence, _ = find_rainflow_cycles(processed_residue)
-        found_cycles_open_sequence = len(cycles_open_sequence.shape) == 2
-    else:
-        cycles_open_sequence = np.array([])
-        found_cycles_open_sequence = False
-    if found_cycles_firstpass and found_cycles_open_sequence:
-        cycles = np.concatenate((cycles_firstpass, cycles_open_sequence))
-    elif found_cycles_firstpass:
-        cycles = cycles_firstpass
-    elif found_cycles_open_sequence:
-        cycles = cycles_open_sequence
-    else:
-        raise ValueError("Could not find any cycles in sequence")
+    cycles, _ = _find_rainflow_cycles_repeating(reversals)
     ranges = np.abs(cycles[:, 1] - cycles[:, 0])
     if return_means:
         means = 0.5 * (cycles[:, 0] + cycles[:, 1])
         return ranges, means
     else:
         return ranges
+
+
+def find_modified_rainflow_cycles(y, k=64, sort_by="peak", return_index=False):
+    """Return the rainflow cycles of the complete series in time order.
+
+    Finds the same cycles as `find_rainflow_ranges`, i.e. including the
+    residue, which is closed by concatenating it with itself. The dataseries
+    `y` is therefore taken as repeating. The cycles are then sorted by the
+    index of their peak or valley in `y`, instead of the order they close.
+
+    The time order of the cycles is needed by retardation models for fatigue
+    crack growth.
+
+    Arguments
+    ---------
+    y : 1darray
+        Dataseries to extract rainflow cycles from.
+    k : int
+        The number of intervals to divide the min-max range of the dataseries
+        into.
+    sort_by : str
+        The order of the cycles,
+        - "peak" sorts by the index of the peak of each cycle.
+        - "valley" sorts by the index of the valley of each cycle.
+        - "closing" keeps the order in which the cycles close, i.e. the order
+          of `find_rainflow_ranges`.
+    return_index : bool
+        Return the indices in `y` of each cycle.
+
+    Returns
+    -------
+    cycles : 2darray
+        A (Nx2)-array where the first / second column contains the
+        starting / destination point of a rainflow cycle.
+    indices : 2darray, optional
+        A (Nx2)-array of integers with the indices in `y` of the
+        starting / destination point of each cycle.
+
+    Raises
+    ------
+    ValueError
+        If `sort_by` is not a valid option, or if no rainflow cycles are found
+        in the sequence.
+
+    Notes
+    -----
+    The starting point of a cycle may be a valley or a peak, so the valley of
+    a cycle may come before its peak.
+
+    A cycle may start near the end of `y` and close in the next repetition.
+    The starting index of such a cycle is larger than its destination index.
+
+    If `y` starts and ends at the same peak or valley, that reversal is
+    counted once and given the index at the end of `y`.
+
+    `find_reversals` places the points in load classes. The values are
+    therefore approximate, and the index may be that of a neighbouring point
+    in the same load class as the peak or valley. Use a large `k`, e.g. 2**16,
+    to find them accurately.
+
+    See Also
+    --------
+    find_rainflow_ranges: Ranges and means of the same cycles.
+    find_peak_valley_cycles: Pairs each peak with the neighbouring valley.
+
+    Example
+    -------
+    >>> import fatpack
+    >>> import numpy as np
+
+    Generate a dataseries with an underload (-50) before an overload (200)
+
+    >>> y = np.array([10., 100., -50., 200., 10., 100., 10.])
+
+    The cycles and their indices in the dataseries, in the order of the peaks,
+    are then obtained by
+
+    >>> cycles, indices = fatpack.find_modified_rainflow_cycles(
+    ...     y, k=2**16, return_index=True)
+    >>> print(np.round(cycles))
+    [[ 10. 100.]
+     [200. -50.]
+     [ 10. 100.]]
+    >>> print(indices)
+    [[6 1]
+     [3 2]
+     [4 5]]
+
+    Note that the overload is paired with the valley before it, and that the
+    first cycle starts at the end of the dataseries and closes in the next
+    repetition.
+
+    """
+
+    if sort_by not in ("peak", "valley", "closing"):
+        raise ValueError(
+            "sort_by must be 'peak', 'valley' or 'closing', got %r" % (sort_by,))
+    reversals, reversals_ix = find_reversals(y, k)
+    cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
+    indices = reversals_ix[cycles_ix]
+    if sort_by != "closing":
+        starts_at_peak = cycles[:, 0] > cycles[:, 1]
+        use_start = starts_at_peak == (sort_by == "peak")
+        order = np.argsort(np.where(use_start, indices[:, 0], indices[:, 1]))
+        cycles, indices = cycles[order], indices[order]
+    if return_index:
+        return cycles, indices
+    else:
+        return cycles
 
 
 def find_range_count(ranges, bins=10, weights=None):
