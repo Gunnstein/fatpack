@@ -1,4 +1,5 @@
 # -*- coding: utf-8 -*-
+import inspect
 import numpy as np
 import unittest
 import unittest.mock
@@ -258,7 +259,7 @@ class TestFindRangeCount(unittest.TestCase):
 class TestFindReversals(unittest.TestCase):
     def setUp(self):
         y = np.cos(2*np.pi*3.*np.arange(0, 1.01, .01)) * 25.
-        self.reversal_est, self.index_est = find_reversals(y)
+        self.reversal_est, self.index_est = find_reversals(y, k=64)
         self.reversal_true = np.array(
             [25., -25.,  25., -25.,  25., -25.,  25.])
         self.index_true = np.array(
@@ -269,6 +270,15 @@ class TestFindReversals(unittest.TestCase):
 
     def test_reversal(self):
         np.testing.assert_allclose(self.reversal_est, self.reversal_true)
+
+
+class TestDefaultNumberOfLoadClasses(unittest.TestCase):
+    def test_functions_share_default(self):
+        for func in (find_reversals, find_rainflow_ranges,
+                     find_reversals_racetrack_filtered):
+            with self.subTest(func=func.__name__):
+                k = inspect.signature(func).parameters["k"].default
+                self.assertEqual(k, 2**12)
 
 
 class TestFindReversalsReference(unittest.TestCase):
@@ -310,8 +320,8 @@ class TestFindReversalsReference(unittest.TestCase):
 
     def test_points_outside_limits(self):
         y = np.random.default_rng(10).normal(size=500) * 10.
-        self.assert_equals_reference(y, ymin=-5., ymax=5.)
-        self.assert_equals_reference(y, ymin=-500., ymax=500.)
+        self.assert_equals_reference(y, k=64, ymin=-5., ymax=5.)
+        self.assert_equals_reference(y, k=64, ymin=-500., ymax=500.)
 
     def test_other_dtypes_match_float64(self):
         y = np.random.default_rng(10).normal(size=500) * 8000.
