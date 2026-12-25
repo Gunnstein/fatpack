@@ -275,7 +275,8 @@ class TestFindReversals(unittest.TestCase):
 class TestDefaultNumberOfLoadClasses(unittest.TestCase):
     def test_functions_share_default(self):
         for func in (find_reversals, find_rainflow_ranges,
-                     find_reversals_racetrack_filtered):
+                     find_reversals_racetrack_filtered,
+                     find_peak_valley_cycles, find_peak_valley_ranges):
             with self.subTest(func=func.__name__):
                 k = inspect.signature(func).parameters["k"].default
                 self.assertEqual(k, 2**12)
