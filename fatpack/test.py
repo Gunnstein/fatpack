@@ -881,6 +881,58 @@ class TestRaceTrackFilterReturnsClassifiedValues(unittest.TestCase):
         self.assert_values_are_classified_values_of_y(y, h)
 
 
+class TestRaceTrackFilterReference(unittest.TestCase):
+    """Compare `racetrack_filter` with a direct implementation."""
+
+    @staticmethod
+    def reference_indices(y, h):
+        center, ix = y[0], [0]
+        for i in range(1, y.size-1):
+            dy = y[i] - center
+            if abs(dy) > h / 2.:
+                center = y[i] - np.sign(dy) * h / 2.
+                ix.append(i)
+        if y.size > 1:
+            ix.append(y.size-1)
+        return np.array(ix, dtype=int)
+
+    def assert_equals_reference(self, y, h):
+        signal, ix = racetrack_filter(y, h)
+        ix_true = self.reference_indices(y, h)
+        np.testing.assert_array_equal(ix, ix_true)
+        np.testing.assert_array_equal(signal, y[ix_true])
+        self.assertEqual(signal.dtype, y.dtype)
+
+    def test_random_series(self):
+        rng = np.random.default_rng(10)
+        for h in (0., 1., 15., 50.):
+            with self.subTest(h=h):
+                self.assert_equals_reference(rng.normal(size=500) * 10., h)
+
+    def test_steps_equal_to_half_width(self):
+        # Integer steps often fall exactly on the limit h/2.
+        rng = np.random.default_rng(10)
+        for h in (2, 4, 6):
+            with self.subTest(h=h):
+                self.assert_equals_reference(rng.integers(-5, 6, 500), h)
+
+    def test_series_longer_than_chunk(self):
+        rng = np.random.default_rng(10)
+        n = 2**16
+        for size in (n, n+1, n+2, n+3, 2*n+10):
+            with self.subTest(size=size):
+                self.assert_equals_reference(rng.normal(size=size) * 10., 15.)
+
+    def test_short_series(self):
+        for y in ([1.], [1., 1.], [1., 2.]):
+            with self.subTest(y=y):
+                self.assert_equals_reference(np.array(y), 5.)
+
+    def test_empty_series(self):
+        signal, ix = racetrack_filter(np.array([]), 5.)
+        self.assertEqual((signal.size, ix.size), (0, 0))
+
+
 class StressCorrectorTestCaseMixin:
     @property
     def S(self):

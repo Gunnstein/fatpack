@@ -11,10 +11,12 @@ based on the following resources:
 
 """
 import numpy as np
-from math import fabs
 from .rainflow import find_reversals
 
 __all__ = ["racetrack_filter", "find_reversals_racetrack_filtered"]
+
+# Number of points `racetrack_filter` converts to python floats at a time.
+_CHUNK_SIZE = 2**16
 
 
 def racetrack_filter(reversals, h):
@@ -46,18 +48,28 @@ def racetrack_filter(reversals, h):
     """
 
     y = reversals
-    yprev = None
-    ix = []
-    for n, yn in enumerate(y):
-        if (n == 0) or (n == y.size-1):
-            yprev = yn
-            ix.append(n)
-            continue
-        dy = yn - yprev
-        if fabs(dy) > h / 2.:
-            yprev = yn - dy/fabs(dy) * h/2.
-            ix.append(n)
-    ix = np.array(ix, dtype=int)
+    n = y.size
+    keep = np.zeros(n, dtype=bool)
+    if n > 0:
+        # The first and last points are always kept.
+        keep[0] = keep[-1] = True
+        r = float(h) / 2.
+        yc = float(y[0])  # Center of the racetrack
+    # Looping over python floats is much faster than looping over the array,
+    # convert one chunk at a time to limit the memory use.
+    for start in range(1, n-1, _CHUNK_SIZE):
+        stop = min(start + _CHUNK_SIZE, n-1)
+        ix = []
+        for i, yi in enumerate(y[start:stop].tolist(), start):
+            dy = yi - yc
+            if dy > r:
+                yc = yi - r
+                ix.append(i)
+            elif dy < -r:
+                yc = yi + r
+                ix.append(i)
+        keep[ix] = True
+    ix = np.flatnonzero(keep)
     return y[ix], ix
 
 
