@@ -162,8 +162,9 @@ def _find_load_classes(y, Y):
     n = Y.size - 1
     width = (Y[-1] - Y[0]) / n
     resolution = np.finfo(np.float64).eps * max(abs(Y[0]), abs(Y[-1]))
-    if not width > 16. * resolution or n >= 2**31 - 2:
-        # The boundaries are not evenly spaced, or even sorted, due to rounding.
+    if not width > 16. * resolution:
+        # The classes are too narrow compared to the rounding error, or `y` is
+        # constant, so the class cannot be calculated from the width.
         classes = np.digitize(y, np.maximum.accumulate(Y)) - 1
         midpoints = Y[0] + (Y[1]-Y[0])/2. + classes * (Y[1]-Y[0])
         _, first, inverse = np.unique(
