@@ -13,7 +13,7 @@ def ensure_array(method):
     def wrapped_method(self, x):
         x_is_float_or_int = isinstance(x, float) or isinstance(x, int)
         if x_is_float_or_int:
-            xm = np.array([x])
+            xm = np.array([x], dtype=float)
         else:
             xm = np.asarray(x, dtype=float)
         ym = method(self, xm)

@@ -947,6 +947,21 @@ class TestEnduranceCurveZeroStressRange(unittest.TestCase):
                         crv.find_miner_sum(np.array([0., 100.])))
 
 
+class TestEnduranceCurveIntegerInput(unittest.TestCase):
+    def test_integer_gives_same_result_as_float(self):
+        for cls in (LinearEnduranceCurve, BiLinearEnduranceCurve,
+                    TriLinearEnduranceCurve):
+            crv = cls(90.)
+            for N in (10**6, 3 * 10**6, 10**7, 2 * 10**8):
+                with self.subTest(cls=cls.__name__, N=N):
+                    self.assertEqual(crv.get_stress(float(N)),
+                                     crv.get_stress(N))
+            for S in (10, 60, 90, 200):
+                with self.subTest(cls=cls.__name__, S=S):
+                    self.assertEqual(crv.get_endurance(float(S)),
+                                     crv.get_endurance(S))
+
+
 class TestEnduranceCurveParameters(unittest.TestCase):
     def test_abstract_curve_cannot_be_instantiated(self):
         from .endurance import AbstractEnduranceCurve
