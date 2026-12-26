@@ -604,7 +604,7 @@ def find_rainflow_matrix(data_array, rowbins, colbins, counts=None,
 
 
 def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
-                         return_index=False, residue="repeat"):
+                         residue="repeat", return_index=False):
     """Returns the ranges of the complete series (incl. residue)
 
     Returns the ranges by first determining the reversals of the dataseries
@@ -627,8 +627,6 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
         - "closing" keeps the order in which the cycles close.
         - "peak" sorts by the index of the peak of each cycle.
         - "valley" sorts by the index of the valley of each cycle.
-    return_index : bool
-        Return the indices in `y` of each cycle.
     residue : str
         The treatment of the residue,
         - "repeat" closes the residue by concatenating it with itself, i.e.
@@ -636,6 +634,8 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
         - "half" counts each range between successive points in the residue as
           a half cycle, i.e. `y` is not taken as repeating. The counts are
           then also returned.
+    return_index : bool
+        Return the indices in `y` of each cycle.
 
     Returns
     -------
@@ -643,11 +643,11 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
         The ranges identified by the rainflow algorithm in the dataseries.
     means : 1darray, optional
         The mean values for each range.
+    counts : 1darray, only if `residue` is "half"
+        The count of each range, 1.0 for full cycles and 0.5 for half cycles.
     indices : 2darray, optional
         A (Nx2)-array of integers with the indices in `y` of the
         starting / destination point of each cycle.
-    counts : 1darray, only if `residue` is "half"
-        The count of each range, 1.0 for full cycles and 0.5 for half cycles.
 
     Raises
     ------
@@ -766,10 +766,10 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
     if return_means:
         means = 0.5 * (cycles[:, 0] + cycles[:, 1])
         result += (means,)
-    if return_index:
-        result += (indices,)
     if residue == "half":
         result += (counts,)
+    if return_index:
+        result += (indices,)
     return result if len(result) > 1 else ranges
 
 

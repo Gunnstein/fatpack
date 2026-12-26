@@ -660,9 +660,9 @@ class TestFindRainflowRangesHalfCycles(unittest.TestCase):
             reversals, reversals_ix = find_reversals(y)
             position = {ix: n for n, ix in enumerate(reversals_ix)}
             for sort_by in ("closing", "peak", "valley"):
-                ranges, means, indices, counts = find_rainflow_ranges(
-                    y, return_means=True, sort_by=sort_by, return_index=True,
-                    residue="half")
+                ranges, means, counts, indices = find_rainflow_ranges(
+                    y, return_means=True, sort_by=sort_by, residue="half",
+                    return_index=True)
                 cycles = reversals[[[position[i] for i in ix]
                                     for ix in indices]]
                 np.testing.assert_array_equal(
@@ -685,8 +685,8 @@ class TestFindRainflowRangesHalfCycles(unittest.TestCase):
                  [0.5, 0.5, 0.5, 0.5, 1.]),
                 ("valley", [[0, 1], [1, 2], [2, 3], [4, 5], [3, 6]],
                  [0.5, 0.5, 0.5, 1., 0.5])):
-            _, indices, counts = find_rainflow_ranges(
-                y, k=2**16, sort_by=sort_by, return_index=True, residue="half")
+            _, counts, indices = find_rainflow_ranges(
+                y, k=2**16, sort_by=sort_by, residue="half", return_index=True)
             np.testing.assert_array_equal(indices, indices_true)
             np.testing.assert_array_equal(counts, counts_true)
 
