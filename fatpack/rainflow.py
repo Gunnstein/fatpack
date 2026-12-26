@@ -13,6 +13,12 @@ implementation and terminology is based on the following resources:
     techniques for accurate fatigue damage estimation. International Journal
     of Fatigue, 82 (2016) 757-765`
 
+    `C.H. McInnes and P.A. Meehan. Equivalence of four-point and three-point
+    rainflow cycle counting algorithms. International Journal of Fatigue, 30
+    (2008) 547-559`
+
+    `ASTM E1049-85, Standard practices for cycle counting in fatigue analysis.`
+
 Note that there are two functions for finding the reversals.
 
     * `find_reversals_strict` passes the example provided in ISO12110-2 by
@@ -28,6 +34,10 @@ The rainflow cycles are found in the order they close. `find_rainflow_ranges`
 can also return the cycles in the order their peaks or valleys occur in the
 dataseries. This follows the description of "Modified ASTM Rainflow" for
 repeating histories in the NASGRO 9.1 release notes.
+
+The residue can be closed by repeating it (Marsh et al. section 2.2, McInnes
+and Meehan), or its ranges can be counted as half cycles (Marsh et al. section
+2.1), which gives the same count as the rainflow counting in ASTM E1049.
 """
 import numpy as np
 from math import fabs
@@ -463,6 +473,26 @@ def _find_rainflow_cycles_repeating(reversals):
     return cycles, cycles_ix
 
 
+def _find_rainflow_cycles_half(reversals):
+    """Return the full and half cycles of a reversal series (incl. residue).
+
+    The full cycles of the first pass of the rainflow algorithm are followed by
+    the half cycles between successive points in the residue.
+
+    Returns the cycles and their positions in `reversals`, both (Nx2)-arrays,
+    and the count (1.0 or 0.5) of each cycle.
+    Raises ValueError if no cycles are found.
+    """
+    _, _, full_ix, residue_ix = find_rainflow_cycles(
+        reversals, return_index=True)
+    half_ix = np.column_stack((residue_ix[:-1], residue_ix[1:]))
+    cycles_ix = np.concatenate((full_ix, half_ix))
+    if len(cycles_ix) == 0:
+        raise ValueError("Could not find any cycles in sequence")
+    counts = np.repeat([1., 0.5], [len(full_ix), len(half_ix)])
+    return reversals[cycles_ix], cycles_ix, counts
+
+
 def find_rainflow_matrix(data_array, rowbins, colbins, counts=None, 
                          return_bins=False):
     """Return the rainflow matrix for the data in data_array
@@ -574,14 +604,14 @@ def find_rainflow_matrix(data_array, rowbins, colbins, counts=None,
 
 
 def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
-                         return_index=False):
+                         return_index=False, residue="repeat"):
     """Returns the ranges of the complete series (incl. residue)
 
     Returns the ranges by first determining the reversals of the dataseries
     `y` classified into `k` loaded classes, then the cycles and residue
     of the complete series are found by concatenating the residue after the
     first pass of the rainflow algorithm and applying the algorithm a second
-    time.
+    time. Alternatively, the ranges in the residue are counted as half cycles.
 
     Arguments
     ---------
@@ -599,6 +629,13 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
         - "valley" sorts by the index of the valley of each cycle.
     return_index : bool
         Return the indices in `y` of each cycle.
+    residue : str
+        The treatment of the residue,
+        - "repeat" closes the residue by concatenating it with itself, i.e.
+          `y` is taken as repeating and all cycles are full cycles.
+        - "half" counts each range between successive points in the residue as
+          a half cycle, i.e. `y` is not taken as repeating. The counts are
+          then also returned.
 
     Returns
     -------
@@ -609,17 +646,23 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
     indices : 2darray, optional
         A (Nx2)-array of integers with the indices in `y` of the
         starting / destination point of each cycle.
+    counts : 1darray, only if `residue` is "half"
+        The count of each range, 1.0 for full cycles and 0.5 for half cycles.
 
     Raises
     ------
     ValueError
-        If `sort_by` is not a valid option, or if no rainflow cycles are found
-        in the sequence.
+        If `sort_by` or `residue` is not a valid option, or if no rainflow
+        cycles are found in the sequence.
 
     Notes
     -----
-    The dataseries `y` is taken as repeating, since the residue is closed by
-    concatenating it with itself.
+    By default, the dataseries `y` is taken as repeating, since the residue is
+    closed by concatenating it with itself.
+
+    With `residue="half"` the counts are the same as in the rainflow counting
+    of ASTM E1049. A peak or valley in the residue belongs to two half cycles,
+    the one that ends there comes first if they are sorted by that point.
 
     The starting point of a cycle may be a valley or a peak, so the valley of
     a cycle may come before its peak.
@@ -681,19 +724,43 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
     first cycle starts at the end of the dataseries and closes in the next
     repetition.
 
+    If the dataseries is not repeating, the ranges in the residue may instead
+    be counted as half cycles
+
+    >>> S, counts = fatpack.find_rainflow_ranges(y, k=2**16, residue="half")
+    >>> print(np.round(S))
+    [ 90.  90. 150. 250. 190.]
+    >>> print(counts)
+    [1.  0.5 0.5 0.5 0.5]
+
+    The counts must be included in the damage sum
+
+    >>> curve = fatpack.LinearEnduranceCurve(90.)
+    >>> D = curve.find_miner_sum(np.column_stack((S, counts)))
+
     """
 
     if sort_by not in ("peak", "valley", "closing"):
         raise ValueError(
             f"sort_by must be 'peak', 'valley' or 'closing', got {sort_by!r}")
+    if residue not in ("repeat", "half"):
+        raise ValueError(
+            f"residue must be 'repeat' or 'half', got {residue!r}")
     reversals, reversals_ix = find_reversals(y, k)
-    cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
+    if residue == "half":
+        cycles, cycles_ix, counts = _find_rainflow_cycles_half(reversals)
+    else:
+        cycles, cycles_ix = _find_rainflow_cycles_repeating(reversals)
     indices = reversals_ix[cycles_ix]
     if sort_by != "closing":
         starts_at_peak = cycles[:, 0] > cycles[:, 1]
         use_start = starts_at_peak == (sort_by == "peak")
-        order = np.argsort(np.where(use_start, indices[:, 0], indices[:, 1]))
+        # Stable, since two half cycles may share a peak or valley
+        order = np.argsort(np.where(use_start, indices[:, 0], indices[:, 1]),
+                           kind="stable")
         cycles, indices = cycles[order], indices[order]
+        if residue == "half":
+            counts = counts[order]
     ranges = np.abs(cycles[:, 1] - cycles[:, 0])
     result = (ranges,)
     if return_means:
@@ -701,6 +768,8 @@ def find_rainflow_ranges(y, k=5000, return_means=False, sort_by="closing",
         result += (means,)
     if return_index:
         result += (indices,)
+    if residue == "half":
+        result += (counts,)
     return result if len(result) > 1 else ranges
 
 

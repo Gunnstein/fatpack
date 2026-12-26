@@ -611,6 +611,107 @@ class TestFindRainflowRangesTimeOrder(CyclesTestCaseMixin, unittest.TestCase):
         self.assertEqual(rows["valley"], rows["closing"])
 
 
+def find_astm_rainflow_counts(reversals):
+    """Reference: the three-point rainflow counting of ASTM E1049 (5.4.4).
+
+    Returns the count of each (valley, peak)-pair.
+    """
+    counts = {}
+
+    def add(points, count):
+        key = tuple(sorted(points))
+        counts[key] = counts.get(key, 0.) + count
+
+    stack = []
+    for reversal in reversals:
+        stack.append(reversal)
+        while len(stack) >= 3:
+            X, Y = abs(stack[-1]-stack[-2]), abs(stack[-2]-stack[-3])
+            if X < Y:
+                break
+            if len(stack) == 3:
+                # Y contains the starting point
+                add(stack[:2], 0.5)
+                del stack[0]
+            else:
+                add(stack[-3:-1], 1.)
+                del stack[-3:-1]
+    for points in zip(stack[:-1], stack[1:]):
+        add(points, 0.5)
+    return counts
+
+
+class TestFindRainflowRangesHalfCycles(unittest.TestCase):
+    def test_astm_example(self):
+        y = np.array([-2., 1., -3., 5., -1., 3., -4., 4., -2.])
+        ranges, counts = find_rainflow_ranges(y, k=2**16, residue="half")
+        expected = {3: 0.5, 4: 1.5, 6: 0.5, 8: 1.0, 9: 0.5}
+        result = {S: counts[np.round(ranges) == S].sum() for S in expected}
+        self.assertEqual(result, expected)
+        self.assertEqual(counts.sum(), sum(expected.values()))
+
+    def test_same_counts_as_astm(self):
+        rng = np.random.default_rng(5)
+        signals = [rng.normal(size=n) for n in rng.integers(3, 200, size=100)]
+        # Few levels give many equal ranges
+        signals += [rng.integers(0, 5, size=n).astype(float)
+                    for n in rng.integers(10, 60, size=200)]
+        for y in signals:
+            reversals, reversals_ix = find_reversals(y)
+            position = {ix: n for n, ix in enumerate(reversals_ix)}
+            for sort_by in ("closing", "peak", "valley"):
+                ranges, means, indices, counts = find_rainflow_ranges(
+                    y, return_means=True, sort_by=sort_by, return_index=True,
+                    residue="half")
+                cycles = reversals[[[position[i] for i in ix]
+                                    for ix in indices]]
+                np.testing.assert_array_equal(
+                    ranges, np.abs(cycles[:, 1] - cycles[:, 0]))
+                np.testing.assert_array_equal(means, cycles.sum(axis=1)/2)
+                result = {}
+                for points, count in zip(cycles, counts):
+                    key = tuple(sorted(points))
+                    result[key] = result.get(key, 0.) + count
+                self.assertEqual(result, find_astm_rainflow_counts(reversals))
+                # y is not repeating, all cycles run forward in time
+                self.assertTrue(np.all(indices[:, 0] < indices[:, 1]))
+
+    def test_sort_by(self):
+        y = np.array([10., 100., -50., 200., 10., 100., 10.])
+        for sort_by, indices_true, counts_true in (
+                ("closing", [[4, 5], [0, 1], [1, 2], [2, 3], [3, 6]],
+                 [1., 0.5, 0.5, 0.5, 0.5]),
+                ("peak", [[0, 1], [1, 2], [2, 3], [3, 6], [4, 5]],
+                 [0.5, 0.5, 0.5, 0.5, 1.]),
+                ("valley", [[0, 1], [1, 2], [2, 3], [4, 5], [3, 6]],
+                 [0.5, 0.5, 0.5, 1., 0.5])):
+            _, indices, counts = find_rainflow_ranges(
+                y, k=2**16, sort_by=sort_by, return_index=True, residue="half")
+            np.testing.assert_array_equal(indices, indices_true)
+            np.testing.assert_array_equal(counts, counts_true)
+
+    def test_repeat_is_default(self):
+        y = np.random.default_rng(6).normal(size=500)
+        ranges = find_rainflow_ranges(y)
+        self.assertIsInstance(ranges, np.ndarray)
+        np.testing.assert_array_equal(
+            find_rainflow_ranges(y, residue="repeat"), ranges)
+
+    def test_miner_sum(self):
+        # A single range from valley to peak is half a cycle
+        y = np.array([0., 100.])
+        curve = LinearEnduranceCurve(90.)
+        S = np.column_stack(find_rainflow_ranges(y, residue="half"))
+        self.assertAlmostEqual(curve.find_miner_sum(S),
+                               0.5*curve.find_miner_sum(np.array([100.])))
+
+    def test_errors(self):
+        with self.assertRaises(ValueError):
+            find_rainflow_ranges(np.array([0., 1., 0.]), residue="full")
+        with self.assertRaisesRegex(ValueError, "Could not find any cycles"):
+            find_rainflow_ranges(np.array([5., 5., 5.]), residue="half")
+
+
 class TestFindPeakValleyCycles(CyclesTestCaseMixin, unittest.TestCase):
     def test_simple(self):
         y = [0, 50, 10, 100, 30, 80, 0]
