@@ -95,8 +95,17 @@ range splits the large range in two, so large ranges are underestimated unless
 small cycles are filtered out first with the argument `h`. The ranges and means
 of the peak-valley cycles are given by `find_peak_valley_ranges`.
 
-`find_rainflow_ranges` takes the data series as repeating, while
-`find_peak_valley_cycles` does not.
+By default, `find_rainflow_ranges` takes the data series as repeating. If it is
+not, use `residue="half"` to count the ranges in the residue as half cycles, as
+in ASTM E1049. The count of each range is then also returned and must be
+included in the damage sum:
+
+```python
+S, counts = fatpack.find_rainflow_ranges(y, residue="half")
+fatigue_damage = curve.find_miner_sum(np.column_stack((S, counts)))
+```
+
+`find_peak_valley_cycles` never takes the data series as repeating.
 
 The example below has an underload before an overload:
 
