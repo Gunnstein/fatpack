@@ -102,7 +102,9 @@ def find_reversals_strict(y, k=64, ymin=None, ymax=None):
 
     """
 
-    y = y.copy()  # Make sure we do not change the original sequence
+    # Copy to float, so the original sequence is not changed and the load
+    # class midpoints are not truncated for integer data.
+    y = np.array(y, dtype=float)
     sgn = np.sign
     Y = get_load_class_boundaries(y, k, ymin, ymax)
     dY = Y[1] - Y[0]
