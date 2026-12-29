@@ -87,6 +87,24 @@ class TestFindReversalsStrict(BaseArrayTestCase, unittest.TestCase):
         self.result, __ = find_reversals_strict(y, k=11)
 
 
+class TestFindReversalsStrictIntegerInput(unittest.TestCase):
+    """Integer data used to be classified into an integer copy, so the load
+    class midpoints were truncated."""
+
+    def test_integer_input_matches_float64(self):
+        y = np.array([0, 50, 10, 80, 20, 60, -10, 30])
+        yf = y.astype(float)
+        for k in (11, 16, 64):
+            with self.subTest(k=k):
+                reversals, indices = find_reversals_strict(y, k=k)
+                reversals_f, indices_f = find_reversals_strict(yf, k=k)
+                np.testing.assert_array_equal(reversals, reversals_f)
+                np.testing.assert_array_equal(indices, indices_f)
+                np.testing.assert_array_equal(
+                    find_rainflow_ranges_strict(y, k=k),
+                    find_rainflow_ranges_strict(yf, k=k))
+
+
 class TestConcatenateResidue(BaseArrayTestCase, unittest.TestCase):
     def setUp(self):
         self.result_true = TESTDATA['concatenated_residue']
